@@ -8,8 +8,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "mutation": "node scripts/mutation-check.mjs",
     "generate:corpus": "tsx corpus/v1/generator/generate_corpus.ts",
-    "verify": "npm run typecheck && npm run test"
+    "verify": "npm run typecheck && npm run test && npm run mutation"
   },
   "dependencies": {
     "@blocknote/core": "0.22.0",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@types/node": "22.10.2",
     "ajv": "8.17.1",
+    "fast-check": "3.23.2",
     "jsdom": "25.0.1",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",

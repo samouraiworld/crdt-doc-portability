@@ -14,6 +14,10 @@ Multiple European open-source workspace platforms store collaborative documents 
 - **[Reference Corpus (`corpus/v1/`)](./corpus/v1/)**: 5 real BlockNote `0.22.0` / Yjs binary documents with SHA-256 checksummed expected `.wcdoc` bundles.
 - **Client-Side Converter & CLI (`packages/converter/`)**: deterministic `.wcdoc` exporter/verifier plus a reversible **NextGraph-compatible local-first CRDT + RDF N-Triples bridge** (`wc.nextgraph.bridge.v0.1`, schema in [`schemas/nextgraph-envelope.schema.json`](./schemas/nextgraph-envelope.schema.json)) preserving lossless Yjs CRDT state alongside W3C RDF 1.1 N-Triples (`graph.nt`). Comment authors are HMAC-pseudonymized by default; document contents remain cleartext inside local bundles and rely on the host local-first store (e.g., NextGraph E2EE storage) for encryption at rest.
 - **[Implementation Plan (`PLAN.md`)](./PLAN.md)**: milestone plan and architectural notes.
+- **Formal & Deterministic Verification**:
+  - **[Z3 SMT specification proofs (`formal/verify_portability.py`)](./formal/verify_portability.py)**: non-vacuous UNSAT proofs over the abstract specification models (exact Base64 envelope budget arithmetic `16 MiB` Yjs / `64 MiB` attachments / `96 MiB` envelope, `validateLinkUrl()` decision lattice, UTF-16 surrogate-pair/bidi N-Triples step model, and bridge integrity/symlink gates).
+  - **Deterministic property-based tests (`tests/properties.test.ts`)**: fixed-seed (`fast-check`, `seed: 20261213`) executable tests against the TypeScript implementation verifying byte-identical CRDT + NextGraph round-trip parity, entity-obfuscated URL neutralization, RDF bidi escaping, and lone-surrogate rejection.
+  - **Security mutation gate (`scripts/mutation-check.mjs`)**: isolated baseline + 100% kill-rate verification over 6 critical security guards (requiring structured Vitest assertion failures and rejecting suite/import/syntax errors).
 
 ## Quickstart
 
