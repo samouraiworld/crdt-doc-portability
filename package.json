@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "mutation": "node scripts/mutation-check.mjs",
+    "demo:nextgraph": "tsx examples/nextgraph_live_demo.ts",
     "generate:corpus": "tsx corpus/v1/generator/generate_corpus.ts",
     "verify": "npm run typecheck && npm run test && npm run mutation"
   },

@@ -32,6 +32,9 @@ npx tsx packages/converter/src/cli.ts verify --bundle /tmp/doc.wcdoc
 # Round-trip through a local-first NextGraph CRDT + RDF N-Triples envelope
 npx tsx packages/converter/src/cli.ts export-nextgraph --in corpus/v1/01-basic-structured/input.yjs --out /tmp/doc.ngdoc
 npx tsx packages/converter/src/cli.ts import-nextgraph --in /tmp/doc.ngdoc --out /tmp/rebuilt.wcdoc
+
+# Run the NextGraph SDK session adapter demo (offline protocol harness, or NG_LIVE_SDK=1 with `nextgraph` installed)
+npm run demo:nextgraph
 ```
 
 ## Licensing & Governance

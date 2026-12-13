@@ -28,6 +28,7 @@ jobs:
         run: |
           npm ci
           npm run verify
+          npm run demo:nextgraph
 
   formal-proofs:
     runs-on: ubuntu-24.04
