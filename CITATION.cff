@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use or build upon this work, please cite it using the metadata below."
+title: "CRDT Document Portability"
+type: software
+version: "0.1.0-draft"
+date-released: "2026-12-13"
+license: MIT
+authors:
+  - name: "Samouraï Coop"
+    website: "https://samourai.coop"
+abstract: "Open test corpus and zero-server client-side document reversibility converter (BlockNote/Yjs to structured Markdown and ProseMirror interchange) with deterministic fidelity and loss reporting."
+keywords:
+  - "crdt"
+  - "yjs"
+  - "blocknote"
+  - "prosemirror"
+  - "reversibility"
+  - "interoperability"
+  - "digital-commons"
