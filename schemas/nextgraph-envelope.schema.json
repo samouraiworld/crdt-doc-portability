@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workspacecommons.org/schemas/wc.nextgraph.bridge.v0.1.json",
+  "title": "Workspace Commons NextGraph Local-First Bridge Envelope v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "document_iri",
+    "interchange_schema",
+    "document_id",
+    "title",
+    "exported_at_utc",
+    "crdt",
+    "rdf",
+    "interchange_manifest",
+    "comments",
+    "loss_report",
+    "attachments"
+  ],
+  "properties": {
+    "schema": { "const": "wc.nextgraph.bridge.v0.1" },
+    "document_iri": {
+      "type": "string",
+      "pattern": "^urn:wcdoc:sha256:[0-9a-f]{64}$"
+    },
+    "interchange_schema": { "const": "wc.doc.interchange.v0.1" },
+    "document_id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string" },
+    "exported_at_utc": { "type": ["string", "null"] },
+    "crdt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "fragment_name",
+        "yjs_encoding_version",
+        "state_sha256",
+        "byte_length",
+        "state_base64"
+      ],
+      "properties": {
+        "engine": { "const": "yjs" },
+        "fragment_name": { "type": "string", "minLength": 1 },
+        "yjs_encoding_version": { "enum": [1, 2] },
+        "state_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "byte_length": { "type": "integer", "minimum": 1 },
+        "state_base64": { "type": "string", "minLength": 1 }
+      }
+    },
+    "rdf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "file", "triple_count", "sha256", "byte_length"],
+      "properties": {
+        "format": { "const": "application/n-triples" },
+        "file": { "const": "graph.nt" },
+        "triple_count": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "byte_length": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "interchange_manifest": { "type": "object" },
+    "comments": { "type": "object" },
+    "loss_report": { "type": "object" },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "original_name",
+          "media_type",
+          "relative_path",
+          "sha256",
+          "byte_length",
+          "content_base64"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "original_name": { "type": "string" },
+          "media_type": { "type": "string", "minLength": 1 },
+          "relative_path": {
+            "type": "string",
+            "pattern": "^attachments/[0-9a-f]{64}\\.[a-z0-9]{1,8}$"
+          },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "byte_length": { "type": "integer", "minimum": 0 },
+          "content_base64": { "type": "string" }
+        }
+      }
+    }
+  }
+}

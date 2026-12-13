@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** CLI for exporting and verifying wc.doc.interchange.v0.1 bundles from BlockNote/Yjs state. */
 
-import { closeSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 
 import {
@@ -9,6 +9,12 @@ import {
   verifyInterchangeBundle,
   writeInterchangeBundle,
 } from "./bundle_writer.js";
+import {
+  exportYjsToNextGraphBridge,
+  importNextGraphBridgeToInterchange,
+  readNextGraphBridgeBundle,
+  writeNextGraphBridgeBundle,
+} from "./nextgraph_bridge.js";
 import type { CommentThread } from "./types.js";
 import { DEFAULT_MAX_INPUT_BYTES, YjsLoadError } from "./yjs_loader.js";
 
@@ -18,6 +24,8 @@ function usage(): never {
       "Usage:",
       "  crdt-doc-portability export --in <state.yjs> --out <bundle.wcdoc> [--title <title>] [--doc-id <id>] [--fragment <name>] [--yjs-encoding-version <1|2>] [--comments <comments.json>] [--exported-at <iso8601>]",
       "  crdt-doc-portability verify --bundle <bundle.wcdoc>",
+      "  crdt-doc-portability export-nextgraph --in <state.yjs> --out <envelope.ngdoc> [--title <title>] [--doc-id <id>] [--fragment <name>] [--yjs-encoding-version <1|2>] [--comments <comments.json>] [--exported-at <iso8601>]",
+      "  crdt-doc-portability import-nextgraph --in <envelope.ngdoc> --out <bundle.wcdoc>",
     ].join("\n"),
   );
   process.exit(2);
@@ -104,7 +112,10 @@ function main(argv: readonly string[]): void {
 
     let comments: readonly CommentThread[] = [];
     if (commentsPath) {
-      const parsed = JSON.parse(readFileSync(commentsPath, "utf-8")) as {
+      const commentsText = Buffer.from(
+        readFileBounded(commentsPath, DEFAULT_MAX_INPUT_BYTES),
+      ).toString("utf-8");
+      const parsed = JSON.parse(commentsText) as {
         readonly threads?: readonly CommentThread[];
       };
       comments = parsed.threads ?? [];
@@ -143,6 +154,94 @@ function main(argv: readonly string[]): void {
         schema: manifest.schema,
         document_id: manifest.document_id,
         attachments: manifest.attachments.length,
+      }),
+    );
+    return;
+  }
+
+  if (cmd === "export-nextgraph") {
+    const flags = parseStrictFlags(
+      argv.slice(1),
+      new Set([
+        "--in",
+        "--out",
+        "--title",
+        "--doc-id",
+        "--fragment",
+        "--yjs-encoding-version",
+        "--comments",
+        "--exported-at",
+      ]),
+    );
+    const inPath = flags.get("--in");
+    const outPath = flags.get("--out");
+    if (!inPath || !outPath) usage();
+
+    const rawEncVer = flags.get("--yjs-encoding-version");
+    let yjsEncodingVersion: 1 | 2 = 1;
+    if (rawEncVer !== undefined) {
+      if (rawEncVer === "1") yjsEncodingVersion = 1;
+      else if (rawEncVer === "2") yjsEncodingVersion = 2;
+      else {
+        console.error(`Invalid --yjs-encoding-version: ${rawEncVer} (expected 1 or 2).`);
+        process.exit(2);
+      }
+    }
+
+    const title = flags.get("--title") ?? basename(inPath, ".yjs");
+    const documentId = flags.get("--doc-id") ?? title;
+    const fragmentName = flags.get("--fragment") ?? "prosemirror";
+    const exportedAtUtc = flags.get("--exported-at") ?? null;
+    const commentsPath = flags.get("--comments");
+
+    let comments: readonly CommentThread[] = [];
+    if (commentsPath) {
+      const commentsText = Buffer.from(
+        readFileBounded(commentsPath, DEFAULT_MAX_INPUT_BYTES),
+      ).toString("utf-8");
+      const parsed = JSON.parse(commentsText) as {
+        readonly threads?: readonly CommentThread[];
+      };
+      comments = parsed.threads ?? [];
+    }
+
+    const bytes = readFileBounded(inPath, DEFAULT_MAX_INPUT_BYTES);
+    const bridge = exportYjsToNextGraphBridge(bytes, {
+      documentId,
+      title,
+      fragmentName,
+      yjsEncodingVersion,
+      exportedAtUtc,
+      comments,
+    });
+    writeNextGraphBridgeBundle(outPath, bridge);
+    console.log(
+      JSON.stringify({
+        status: "exported-nextgraph",
+        out: outPath,
+        document_iri: bridge.envelope.document_iri,
+        rdf_triples: bridge.envelope.rdf.triple_count,
+        state_sha256: bridge.envelope.crdt.state_sha256,
+      }),
+    );
+    return;
+  }
+
+  if (cmd === "import-nextgraph") {
+    const flags = parseStrictFlags(argv.slice(1), new Set(["--in", "--out"]));
+    const inPath = flags.get("--in");
+    const outPath = flags.get("--out");
+    if (!inPath || !outPath) usage();
+
+    const bridge = readNextGraphBridgeBundle(inPath, DEFAULT_MAX_INPUT_BYTES);
+    const imported = importNextGraphBridgeToInterchange(bridge, DEFAULT_MAX_INPUT_BYTES);
+    writeInterchangeBundle(outPath, imported.conversion);
+    console.log(
+      JSON.stringify({
+        status: "imported-nextgraph",
+        out: outPath,
+        document_iri: bridge.envelope.document_iri,
+        source_state_sha256: imported.conversion.manifest.source_state_sha256,
       }),
     );
     return;

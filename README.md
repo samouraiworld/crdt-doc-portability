@@ -11,13 +11,23 @@ Multiple European open-source workspace platforms store collaborative documents 
 ## What This Repository Provides
 
 - **[Specification (`spec/v0.1.md`)](./spec/v0.1.md)** (`CC-BY-4.0`): open interchange archive format (`wc.doc.interchange.v0.1`), deterministic BlockNote/Yjs schema mapping rules, explicit loss taxonomy, and zero-server confidentiality guarantees.
-- **[Implementation Plan (`PLAN.md`)](./PLAN.md)**: milestone plan for the 5-document public reference corpus (`corpus/v1/`), pure client-side TypeScript converter, loss-report generator, and conformance CLI.
+- **[Reference Corpus (`corpus/v1/`)](./corpus/v1/)**: 5 real BlockNote `0.22.0` / Yjs binary documents with SHA-256 checksummed expected `.wcdoc` bundles.
+- **Client-Side Converter & CLI (`packages/converter/`)**: deterministic `.wcdoc` exporter/verifier plus a reversible **NextGraph-compatible local-first CRDT + RDF N-Triples bridge** (`wc.nextgraph.bridge.v0.1`, schema in [`schemas/nextgraph-envelope.schema.json`](./schemas/nextgraph-envelope.schema.json)) preserving lossless Yjs CRDT state alongside W3C RDF 1.1 N-Triples (`graph.nt`).
+- **[Implementation Plan (`PLAN.md`)](./PLAN.md)**: milestone plan and architectural notes.
 
 ## Quickstart
 
 ```bash
 make help
 make verify
+
+# Export a Yjs document to a .wcdoc bundle and verify it
+npx tsx packages/converter/src/cli.ts export --in corpus/v1/01-basic-structured/input.yjs --out /tmp/doc.wcdoc
+npx tsx packages/converter/src/cli.ts verify --bundle /tmp/doc.wcdoc
+
+# Round-trip through a local-first NextGraph CRDT + RDF N-Triples envelope
+npx tsx packages/converter/src/cli.ts export-nextgraph --in corpus/v1/01-basic-structured/input.yjs --out /tmp/doc.ngdoc
+npx tsx packages/converter/src/cli.ts import-nextgraph --in /tmp/doc.ngdoc --out /tmp/rebuilt.wcdoc
 ```
 
 ## Licensing & Governance
