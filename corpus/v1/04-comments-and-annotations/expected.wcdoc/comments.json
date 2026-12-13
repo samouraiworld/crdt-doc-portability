@@ -1,0 +1,21 @@
+{
+  "schema": "wc.doc.comments.v0.1",
+  "pseudonymized": true,
+  "threads": [
+    {
+      "thread_id": "thr-1",
+      "block_id": "blk-ann-1",
+      "utf16_start": 0,
+      "utf16_end": 26,
+      "resolved": false,
+      "messages": [
+        {
+          "message_id": "msg-1",
+          "author_ref": "usr_2c9f4e6794cac160",
+          "created_at_utc": "2026-12-13T10:00:00Z",
+          "body": "Please verify RGAA contrast metadata."
+        }
+      ]
+    }
+  ]
+}

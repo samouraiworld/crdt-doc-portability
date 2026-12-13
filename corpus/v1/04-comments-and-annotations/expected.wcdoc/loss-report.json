@@ -1,0 +1,31 @@
+{
+  "schema": "wc.doc.loss-report.v0.1",
+  "summary": {
+    "total_blocks": 1,
+    "lossless_blocks": 0,
+    "degraded_blocks": 1,
+    "dropped_blocks": 0,
+    "fidelity_bps": 0,
+    "fidelity_ratio": "0.0000"
+  },
+  "sidecar_summary": {
+    "preserved_threads": 1,
+    "orphan_anchors": 1
+  },
+  "events": [
+    {
+      "severity": "degraded",
+      "code": "STYLE_TEXT_COLOR_DROPPED",
+      "block_id": "blk-ann-1",
+      "source_type": "paragraph",
+      "detail": "Inline textColor=\"red\" omitted (RGAA 1.1 color metadata preserved here)."
+    },
+    {
+      "severity": "sidecar",
+      "code": "ORPHAN_COMMENT_ANCHOR",
+      "block_id": "blk-deleted-999",
+      "source_type": "comment",
+      "detail": "Inline comment anchor references unavailable thread thr-orphan."
+    }
+  ]
+}

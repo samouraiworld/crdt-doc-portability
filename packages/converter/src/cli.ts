@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/** CLI for exporting and verifying wc.doc.interchange.v0.1 bundles from BlockNote/Yjs state. */
+
+import { closeSync, openSync, readFileSync, readSync } from "node:fs";
+import { basename } from "node:path";
+
+import {
+  convertYjsToInterchange,
+  verifyInterchangeBundle,
+  writeInterchangeBundle,
+} from "./bundle_writer.js";
+import type { CommentThread } from "./types.js";
+import { DEFAULT_MAX_INPUT_BYTES, YjsLoadError } from "./yjs_loader.js";
+
+function usage(): never {
+  console.error(
+    [
+      "Usage:",
+      "  crdt-doc-portability export --in <state.yjs> --out <bundle.wcdoc> [--title <title>] [--doc-id <id>] [--fragment <name>] [--yjs-encoding-version <1|2>] [--comments <comments.json>] [--exported-at <iso8601>]",
+      "  crdt-doc-portability verify --bundle <bundle.wcdoc>",
+    ].join("\n"),
+  );
+  process.exit(2);
+}
+
+function parseStrictFlags(
+  args: readonly string[],
+  allowed: ReadonlySet<string>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < args.length; i += 2) {
+    const flag = args[i]!;
+    if (!allowed.has(flag) || i + 1 >= args.length) {
+      console.error(`Unknown or incomplete flag: ${flag}`);
+      usage();
+    }
+    out.set(flag, args[i + 1]!);
+  }
+  return out;
+}
+
+/** Read a file with a strict upper bound to reject oversized inputs before full allocation. */
+function readFileBounded(path: string, maxBytes: number): Uint8Array {
+  const fd = openSync(path, "r");
+  try {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const chunkSize = 64 * 1024;
+    while (true) {
+      const buf = Buffer.allocUnsafe(Math.min(chunkSize, maxBytes + 1 - total));
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) break;
+      total += n;
+      if (total > maxBytes) {
+        throw new YjsLoadError(
+          "INPUT_SIZE_EXCEEDED",
+          `Input file "${path}" exceeds hard limit of ${maxBytes} bytes.`,
+        );
+      }
+      chunks.push(buf.subarray(0, n));
+    }
+    return Buffer.concat(chunks, total);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function main(argv: readonly string[]): void {
+  const cmd = argv[0];
+  if (cmd === "export") {
+    const flags = parseStrictFlags(
+      argv.slice(1),
+      new Set([
+        "--in",
+        "--out",
+        "--title",
+        "--doc-id",
+        "--fragment",
+        "--yjs-encoding-version",
+        "--comments",
+        "--exported-at",
+      ]),
+    );
+    const inPath = flags.get("--in");
+    const outPath = flags.get("--out");
+    if (!inPath || !outPath) usage();
+
+    const rawEncVer = flags.get("--yjs-encoding-version");
+    let yjsEncodingVersion: 1 | 2 = 1;
+    if (rawEncVer !== undefined) {
+      if (rawEncVer === "1") yjsEncodingVersion = 1;
+      else if (rawEncVer === "2") yjsEncodingVersion = 2;
+      else {
+        console.error(`Invalid --yjs-encoding-version: ${rawEncVer} (expected 1 or 2).`);
+        process.exit(2);
+      }
+    }
+
+    const title = flags.get("--title") ?? basename(inPath, ".yjs");
+    const documentId = flags.get("--doc-id") ?? title;
+    const fragmentName = flags.get("--fragment") ?? "prosemirror";
+    const exportedAtUtc = flags.get("--exported-at") ?? null;
+    const commentsPath = flags.get("--comments");
+
+    let comments: readonly CommentThread[] = [];
+    if (commentsPath) {
+      const parsed = JSON.parse(readFileSync(commentsPath, "utf-8")) as {
+        readonly threads?: readonly CommentThread[];
+      };
+      comments = parsed.threads ?? [];
+    }
+
+    const bytes = readFileBounded(inPath, DEFAULT_MAX_INPUT_BYTES);
+    const result = convertYjsToInterchange(bytes, {
+      documentId,
+      title,
+      fragmentName,
+      yjsEncodingVersion,
+      exportedAtUtc,
+      comments,
+    });
+    writeInterchangeBundle(outPath, result);
+    console.log(
+      JSON.stringify({
+        status: "exported",
+        out: outPath,
+        blocks: result.lossReport.summary.total_blocks,
+        loss_events: result.lossReport.events.length,
+        source_state_sha256: result.manifest.source_state_sha256,
+      }),
+    );
+    return;
+  }
+
+  if (cmd === "verify") {
+    const flags = parseStrictFlags(argv.slice(1), new Set(["--bundle"]));
+    const bundlePath = flags.get("--bundle");
+    if (!bundlePath) usage();
+    const manifest = verifyInterchangeBundle(bundlePath);
+    console.log(
+      JSON.stringify({
+        status: "verified",
+        schema: manifest.schema,
+        document_id: manifest.document_id,
+        attachments: manifest.attachments.length,
+      }),
+    );
+    return;
+  }
+
+  usage();
+}
+
+main(process.argv.slice(2));

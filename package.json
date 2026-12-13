@@ -1,0 +1,30 @@
+{
+  "name": "crdt-doc-portability",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Open test corpus and pure client-side BlockNote/Yjs document reversibility converter with deterministic loss reporting.",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "generate:corpus": "tsx corpus/v1/generator/generate_corpus.ts",
+    "verify": "npm run typecheck && npm run test"
+  },
+  "dependencies": {
+    "@blocknote/core": "0.22.0",
+    "y-prosemirror": "1.2.15",
+    "yjs": "13.6.24"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "ajv": "8.17.1",
+    "jsdom": "25.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "unified": "11.0.5",
+    "vitest": "2.1.8"
+  }
+}

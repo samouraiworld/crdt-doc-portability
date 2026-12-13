@@ -1,0 +1,11 @@
+{
+  "schema": "wc.doc.anchors.v0.1",
+  "anchors": [
+    {
+      "block_id": "blk-ann-1",
+      "source_type": "paragraph",
+      "markdown_line_start": 1,
+      "markdown_line_end": 1
+    }
+  ]
+}

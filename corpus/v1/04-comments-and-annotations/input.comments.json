@@ -1,0 +1,34 @@
+{
+  "threads": [
+    {
+      "thread_id": "thr-1",
+      "block_id": "blk-ann-1",
+      "utf16_start": 0,
+      "utf16_end": 26,
+      "resolved": false,
+      "messages": [
+        {
+          "message_id": "msg-1",
+          "author_ref": "alice@example.org",
+          "created_at_utc": "2026-12-13T10:00:00Z",
+          "body": "Please verify RGAA contrast metadata."
+        }
+      ]
+    },
+    {
+      "thread_id": "thr-orphan",
+      "block_id": "blk-deleted-999",
+      "utf16_start": 0,
+      "utf16_end": 10,
+      "resolved": true,
+      "messages": [
+        {
+          "message_id": "msg-2",
+          "author_ref": "bob@example.org",
+          "created_at_utc": "2026-12-13T10:05:00Z",
+          "body": "Comment on deleted paragraph."
+        }
+      ]
+    }
+  ]
+}

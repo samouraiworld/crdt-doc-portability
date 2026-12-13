@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workspacecommons.org/schemas/wc.doc.interchange.v0.1/anchors.schema.json",
+  "title": "Workspace Commons Document Block Anchors v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "anchors"],
+  "properties": {
+    "schema": { "const": "wc.doc.anchors.v0.1" },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["block_id", "source_type", "markdown_line_start", "markdown_line_end"],
+        "properties": {
+          "block_id": { "type": "string", "minLength": 1 },
+          "source_type": { "type": "string", "minLength": 1 },
+          "markdown_line_start": { "type": "integer", "minimum": 1 },
+          "markdown_line_end": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

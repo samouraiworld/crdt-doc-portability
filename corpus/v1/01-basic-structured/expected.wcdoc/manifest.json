@@ -1,0 +1,31 @@
+{
+  "schema": "wc.doc.interchange.v0.1",
+  "source_editor": "blocknote",
+  "source_schema_version": "@blocknote/core@0.22.0",
+  "crdt_engine": "yjs",
+  "fragment_name": "prosemirror",
+  "yjs_encoding_version": 1,
+  "source_state_sha256": "9b870c88c105f6b6e5130ebf9cefceb8c35b9f912536c6642075873c53094af8",
+  "document_id": "corpus-v1-01",
+  "title": "Basic Structured Document",
+  "exported_at_utc": null,
+  "files": {
+    "document.md": {
+      "sha256": "bd24fbaa674946860a747b0285050db40a17780a3ab898e62d302fd576c8174c",
+      "byte_length": 315
+    },
+    "anchors.json": {
+      "sha256": "261a804e41f66ef50b6c666c6177ed7649410b738a4207fc1be1e79ed12d1735",
+      "byte_length": 1035
+    },
+    "comments.json": {
+      "sha256": "9fb51b43f49dbb262327200bb408446e3e18d1e2aa4174b0558abadd7e17be95",
+      "byte_length": 81
+    },
+    "loss-report.json": {
+      "sha256": "ae0340e09a044a96331594edb932a95b177f8025cd7976169fd91fbe4d31f7a9",
+      "byte_length": 316
+    }
+  },
+  "attachments": []
+}

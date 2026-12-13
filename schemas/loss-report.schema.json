@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workspacecommons.org/schemas/wc.doc.interchange.v0.1/loss-report.schema.json",
+  "title": "Workspace Commons Document Loss Report v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "summary", "sidecar_summary", "events"],
+  "properties": {
+    "schema": { "const": "wc.doc.loss-report.v0.1" },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total_blocks",
+        "lossless_blocks",
+        "degraded_blocks",
+        "dropped_blocks",
+        "fidelity_bps",
+        "fidelity_ratio"
+      ],
+      "properties": {
+        "total_blocks": { "type": "integer", "minimum": 0 },
+        "lossless_blocks": { "type": "integer", "minimum": 0 },
+        "degraded_blocks": { "type": "integer", "minimum": 0 },
+        "dropped_blocks": { "type": "integer", "minimum": 0 },
+        "fidelity_bps": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "fidelity_ratio": { "type": "string", "pattern": "^(?:0\\.[0-9]{4}|1\\.0000)$" }
+      }
+    },
+    "sidecar_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preserved_threads", "orphan_anchors"],
+      "properties": {
+        "preserved_threads": { "type": "integer", "minimum": 0 },
+        "orphan_anchors": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "code", "block_id", "source_type", "detail"],
+        "properties": {
+          "severity": { "enum": ["degraded", "dropped", "sidecar", "security"] },
+          "code": { "type": "string", "minLength": 1 },
+          "block_id": { "type": "string", "minLength": 1 },
+          "source_type": { "type": "string", "minLength": 1 },
+          "detail": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

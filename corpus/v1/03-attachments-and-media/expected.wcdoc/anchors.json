@@ -1,0 +1,29 @@
+{
+  "schema": "wc.doc.anchors.v0.1",
+  "anchors": [
+    {
+      "block_id": "blk-img1",
+      "source_type": "image",
+      "markdown_line_start": 1,
+      "markdown_line_end": 1
+    },
+    {
+      "block_id": "blk-img2",
+      "source_type": "image",
+      "markdown_line_start": 3,
+      "markdown_line_end": 3
+    },
+    {
+      "block_id": "blk-file1",
+      "source_type": "file",
+      "markdown_line_start": 5,
+      "markdown_line_end": 5
+    },
+    {
+      "block_id": "blk-remote-img",
+      "source_type": "image",
+      "markdown_line_start": 7,
+      "markdown_line_end": 7
+    }
+  ]
+}

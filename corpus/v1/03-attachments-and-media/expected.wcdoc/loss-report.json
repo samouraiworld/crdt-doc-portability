@@ -1,0 +1,38 @@
+{
+  "schema": "wc.doc.loss-report.v0.1",
+  "summary": {
+    "total_blocks": 4,
+    "lossless_blocks": 1,
+    "degraded_blocks": 3,
+    "dropped_blocks": 0,
+    "fidelity_bps": 2500,
+    "fidelity_ratio": "0.2500"
+  },
+  "sidecar_summary": {
+    "preserved_threads": 0,
+    "orphan_anchors": 0
+  },
+  "events": [
+    {
+      "severity": "degraded",
+      "code": "MEDIA_LAYOUT_DROPPED",
+      "block_id": "blk-img1",
+      "source_type": "image",
+      "detail": "Media width/layout attribute omitted in Markdown."
+    },
+    {
+      "severity": "degraded",
+      "code": "MEDIA_LAYOUT_DROPPED",
+      "block_id": "blk-img2",
+      "source_type": "image",
+      "detail": "Media width/layout attribute omitted in Markdown."
+    },
+    {
+      "severity": "degraded",
+      "code": "ATTACHMENT_BYTES_UNAVAILABLE",
+      "block_id": "blk-remote-img",
+      "source_type": "image",
+      "detail": "Attachment bytes for \"https://tracker.invalid/pixel.png\" were not resolved locally; remote URL omitted."
+    }
+  ]
+}

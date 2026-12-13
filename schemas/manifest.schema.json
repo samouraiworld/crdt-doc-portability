@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workspacecommons.org/schemas/wc.doc.interchange.v0.1/manifest.schema.json",
+  "title": "Workspace Commons Document Interchange Manifest v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "source_editor",
+    "source_schema_version",
+    "crdt_engine",
+    "fragment_name",
+    "yjs_encoding_version",
+    "source_state_sha256",
+    "document_id",
+    "title",
+    "exported_at_utc",
+    "files",
+    "attachments"
+  ],
+  "properties": {
+    "schema": { "const": "wc.doc.interchange.v0.1" },
+    "source_editor": { "type": "string", "minLength": 1 },
+    "source_schema_version": { "type": "string", "minLength": 1 },
+    "crdt_engine": { "const": "yjs" },
+    "fragment_name": { "type": "string", "minLength": 1 },
+    "yjs_encoding_version": { "enum": [1, 2] },
+    "source_state_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "document_id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string" },
+    "exported_at_utc": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document.md", "anchors.json", "comments.json", "loss-report.json"],
+      "properties": {
+        "document.md": { "$ref": "#/$defs/fileDigest" },
+        "anchors.json": { "$ref": "#/$defs/fileDigest" },
+        "comments.json": { "$ref": "#/$defs/fileDigest" },
+        "loss-report.json": { "$ref": "#/$defs/fileDigest" }
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "original_name", "media_type", "relative_path", "sha256", "byte_length"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "original_name": { "type": "string" },
+          "media_type": { "type": "string", "minLength": 1 },
+          "relative_path": {
+            "type": "string",
+            "pattern": "^attachments/[0-9a-f]{64}\\.(png|jpg|jpeg|webp|gif|pdf|txt|csv|json|bin)$"
+          },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "byte_length": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fileDigest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "byte_length"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "byte_length": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "wc.doc.anchors.v0.1",
+  "anchors": [
+    {
+      "block_id": "blk-adv-links",
+      "source_type": "paragraph",
+      "markdown_line_start": 1,
+      "markdown_line_end": 1
+    },
+    {
+      "block_id": "blk-adv-trav",
+      "source_type": "image",
+      "markdown_line_start": 3,
+      "markdown_line_end": 3
+    }
+  ]
+}

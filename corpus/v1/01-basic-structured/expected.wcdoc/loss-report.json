@@ -1,0 +1,16 @@
+{
+  "schema": "wc.doc.loss-report.v0.1",
+  "summary": {
+    "total_blocks": 7,
+    "lossless_blocks": 7,
+    "degraded_blocks": 0,
+    "dropped_blocks": 0,
+    "fidelity_bps": 10000,
+    "fidelity_ratio": "1.0000"
+  },
+  "sidecar_summary": {
+    "preserved_threads": 0,
+    "orphan_anchors": 0
+  },
+  "events": []
+}

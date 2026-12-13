@@ -1,0 +1,31 @@
+{
+  "schema": "wc.doc.interchange.v0.1",
+  "source_editor": "blocknote",
+  "source_schema_version": "@blocknote/core@0.22.0",
+  "crdt_engine": "yjs",
+  "fragment_name": "prosemirror",
+  "yjs_encoding_version": 1,
+  "source_state_sha256": "089b4545bbe961f0816a724fb68fa2785b70b037d41c6936044bbb14d4cb60de",
+  "document_id": "corpus-v1-05",
+  "title": "Adversarial Inputs and Security Neutralization",
+  "exported_at_utc": null,
+  "files": {
+    "document.md": {
+      "sha256": "3fadd2977a98c95174adefa0104de74583c0f4b52a81df23b666d8317359dc22",
+      "byte_length": 113
+    },
+    "anchors.json": {
+      "sha256": "2a96469b0a599e34213e9ab954f646c01922270689ca1e062e7faaf47a9fd78a",
+      "byte_length": 338
+    },
+    "comments.json": {
+      "sha256": "9fb51b43f49dbb262327200bb408446e3e18d1e2aa4174b0558abadd7e17be95",
+      "byte_length": 81
+    },
+    "loss-report.json": {
+      "sha256": "27fbd1e1090cf93528a9825ebc87f14a51dd32524c3acaa178b254c4478ffad5",
+      "byte_length": 1256
+    }
+  },
+  "attachments": []
+}

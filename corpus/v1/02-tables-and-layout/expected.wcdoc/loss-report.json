@@ -1,0 +1,59 @@
+{
+  "schema": "wc.doc.loss-report.v0.1",
+  "summary": {
+    "total_blocks": 4,
+    "lossless_blocks": 1,
+    "degraded_blocks": 3,
+    "dropped_blocks": 0,
+    "fidelity_bps": 2500,
+    "fidelity_ratio": "0.2500"
+  },
+  "sidecar_summary": {
+    "preserved_threads": 0,
+    "orphan_anchors": 0
+  },
+  "events": [
+    {
+      "severity": "degraded",
+      "code": "BLOCK_TEXT_COLOR_DROPPED",
+      "block_id": "blk-t-h1",
+      "source_type": "heading",
+      "detail": "Block textColor=\"blue\" omitted from Markdown."
+    },
+    {
+      "severity": "degraded",
+      "code": "BLOCK_ALIGNMENT_DROPPED",
+      "block_id": "blk-t-h1",
+      "source_type": "heading",
+      "detail": "Block textAlignment=\"center\" omitted from Markdown."
+    },
+    {
+      "severity": "degraded",
+      "code": "MARK_UNDERLINE_DROPPED",
+      "block_id": "blk-t-h1",
+      "source_type": "heading",
+      "detail": "Underline formatting is not representable in CommonMark/GFM."
+    },
+    {
+      "severity": "degraded",
+      "code": "BLOCK_BG_COLOR_DROPPED",
+      "block_id": "blk-nested-parent",
+      "source_type": "paragraph",
+      "detail": "Block backgroundColor=\"yellow\" omitted from Markdown."
+    },
+    {
+      "severity": "degraded",
+      "code": "BLOCK_CHILDREN_FLATTENED",
+      "block_id": "blk-nested-parent",
+      "source_type": "paragraph",
+      "detail": "Non-list block \"paragraph\" has 1 nested child block(s)."
+    },
+    {
+      "severity": "degraded",
+      "code": "BLOCK_CHILDREN_FLATTENED",
+      "block_id": "blk-nested-child",
+      "source_type": "paragraph",
+      "detail": "Nested non-list child paragraph flattened in Markdown."
+    }
+  ]
+}

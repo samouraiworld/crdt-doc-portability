@@ -1,0 +1,31 @@
+{
+  "schema": "wc.doc.interchange.v0.1",
+  "source_editor": "blocknote",
+  "source_schema_version": "@blocknote/core@0.22.0",
+  "crdt_engine": "yjs",
+  "fragment_name": "prosemirror",
+  "yjs_encoding_version": 1,
+  "source_state_sha256": "8cd3654f0833284d40eb91d4dbab9bcae6133c07d2d662498adbf10a86303750",
+  "document_id": "corpus-v1-02",
+  "title": "Tables and Degraded Layout Attributes",
+  "exported_at_utc": null,
+  "files": {
+    "document.md": {
+      "sha256": "b948b0cd3520100d4fa13d096019826bdec71ca2018ca091e3a10afd767d9ff1",
+      "byte_length": 182
+    },
+    "anchors.json": {
+      "sha256": "f25f2ca2699da753e6d09e85a617721c71808355c7392be1063e6b87ada2cb7d",
+      "byte_length": 618
+    },
+    "comments.json": {
+      "sha256": "9fb51b43f49dbb262327200bb408446e3e18d1e2aa4174b0558abadd7e17be95",
+      "byte_length": 81
+    },
+    "loss-report.json": {
+      "sha256": "128cc9dc3057e207e3e9d860924ac1ff5657aee2f526c858c9652135abbe1f38",
+      "byte_length": 1666
+    }
+  },
+  "attachments": []
+}

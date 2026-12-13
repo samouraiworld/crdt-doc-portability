@@ -1,0 +1,31 @@
+{
+  "schema": "wc.doc.interchange.v0.1",
+  "source_editor": "blocknote",
+  "source_schema_version": "@blocknote/core@0.22.0",
+  "crdt_engine": "yjs",
+  "fragment_name": "prosemirror",
+  "yjs_encoding_version": 1,
+  "source_state_sha256": "df3fdcdeb816f74e6909f3654ffda8ee95fd123c4e3bdebabdd3322f92e36572",
+  "document_id": "corpus-v1-04",
+  "title": "Comments, Pseudonymization, and Orphan Anchors",
+  "exported_at_utc": null,
+  "files": {
+    "document.md": {
+      "sha256": "734646c3f82181272ec004256e12b26e97f0b7d2e8c07603e61d0d975b73b6b7",
+      "byte_length": 53
+    },
+    "anchors.json": {
+      "sha256": "5507abdbd957fd850f44654f2bb2e89ec686ec6c466eefcdb68f194d9ba8d988",
+      "byte_length": 196
+    },
+    "comments.json": {
+      "sha256": "a5a590af3305b9184d76f8d3e70a6ac568ba73645fe789d31c4acf89c82d02e0",
+      "byte_length": 466
+    },
+    "loss-report.json": {
+      "sha256": "c3e28d748e3013871fe8e2924096ecced58a867d6e4abba822ade0f452a8fb1d",
+      "byte_length": 789
+    }
+  },
+  "attachments": []
+}

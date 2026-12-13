@@ -1,0 +1,47 @@
+{
+  "schema": "wc.doc.anchors.v0.1",
+  "anchors": [
+    {
+      "block_id": "blk-h1",
+      "source_type": "heading",
+      "markdown_line_start": 1,
+      "markdown_line_end": 1
+    },
+    {
+      "block_id": "blk-p1",
+      "source_type": "paragraph",
+      "markdown_line_start": 3,
+      "markdown_line_end": 3
+    },
+    {
+      "block_id": "blk-b1",
+      "source_type": "bulletListItem",
+      "markdown_line_start": 5,
+      "markdown_line_end": 5
+    },
+    {
+      "block_id": "blk-b1-1",
+      "source_type": "bulletListItem",
+      "markdown_line_start": 6,
+      "markdown_line_end": 6
+    },
+    {
+      "block_id": "blk-n1",
+      "source_type": "numberedListItem",
+      "markdown_line_start": 7,
+      "markdown_line_end": 7
+    },
+    {
+      "block_id": "blk-c1",
+      "source_type": "checkListItem",
+      "markdown_line_start": 8,
+      "markdown_line_end": 8
+    },
+    {
+      "block_id": "blk-code1",
+      "source_type": "codeBlock",
+      "markdown_line_start": 10,
+      "markdown_line_end": 13
+    }
+  ]
+}

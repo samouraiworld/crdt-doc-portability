@@ -1,0 +1,45 @@
+{
+  "schema": "wc.doc.loss-report.v0.1",
+  "summary": {
+    "total_blocks": 2,
+    "lossless_blocks": 0,
+    "degraded_blocks": 2,
+    "dropped_blocks": 0,
+    "fidelity_bps": 0,
+    "fidelity_ratio": "0.0000"
+  },
+  "sidecar_summary": {
+    "preserved_threads": 0,
+    "orphan_anchors": 0
+  },
+  "events": [
+    {
+      "severity": "security",
+      "code": "UNSAFE_URL_SCHEME",
+      "block_id": "blk-adv-links",
+      "source_type": "paragraph",
+      "detail": "Disallowed URL scheme \"javascript:\" neutralized into inert text."
+    },
+    {
+      "severity": "security",
+      "code": "UNSAFE_URL_SCHEME",
+      "block_id": "blk-adv-links",
+      "source_type": "paragraph",
+      "detail": "Disallowed URL scheme \"data:\" neutralized into inert text."
+    },
+    {
+      "severity": "security",
+      "code": "BIDI_CONTROL_PRESENT",
+      "block_id": "blk-adv-links",
+      "source_type": "paragraph",
+      "detail": "Removed Unicode bidirectional or zero-width format control characters."
+    },
+    {
+      "severity": "security",
+      "code": "ATTACHMENT_TRAVERSAL_SANITIZED",
+      "block_id": "blk-adv-trav",
+      "source_type": "image",
+      "detail": "Path traversal attachment reference blocked before resolver invocation."
+    }
+  ]
+}
