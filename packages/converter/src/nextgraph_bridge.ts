@@ -120,7 +120,12 @@ function ntLiteral(raw: string, datatypeIri?: string): string {
       if (next < 0xdc00 || next > 0xdfff) {
         throw new Error("Refused ill-formed Unicode lone high surrogate in RDF literal.");
       }
-      out += raw[i]! + raw[i + 1]!;
+      const cp = ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000;
+      if (cp >= 0xe0000 && cp <= 0xe007f) {
+        out += `\\U${cp.toString(16).toUpperCase().padStart(8, "0")}`;
+      } else {
+        out += raw[i]! + raw[i + 1]!;
+      }
       i++;
       continue;
     }
@@ -140,12 +145,15 @@ function ntLiteral(raw: string, datatypeIri?: string): string {
     } else if (
       code <= 0x1f ||
       code === 0x7f ||
+      code === 0x00ad ||
+      code === 0x034f ||
       code === 0x061c ||
+      code === 0x180e ||
       (code >= 0x200b && code <= 0x200f) ||
-      code === 0x2060 ||
-      code === 0xfeff ||
       (code >= 0x202a && code <= 0x202e) ||
-      (code >= 0x2066 && code <= 0x2069)
+      (code >= 0x2060 && code <= 0x2069) ||
+      code === 0xfeff ||
+      (code >= 0xfff9 && code <= 0xfffb)
     ) {
       out += `\\u${code.toString(16).toUpperCase().padStart(4, "0")}`;
     } else {

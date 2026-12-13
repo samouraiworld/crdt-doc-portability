@@ -69,6 +69,48 @@ const MUTANTS = [
     mutated: "false && actualYjsSha !== envelope.crdt.state_sha256 ||",
     targetTests: ["tests/nextgraph_bridge.test.ts", "tests/properties.test.ts"],
   },
+  {
+    name: "inline_code_newline_html_bypass",
+    relPath: "packages/converter/src/markdown_emitter.ts",
+    original: 'const cleanCode = stripped.replace(/\\r\\n?|\\n/g, " ");',
+    mutated: "const cleanCode = stripped;",
+    targetTests: ["tests/security.test.ts"],
+  },
+  {
+    name: "yjs_v2_precheck_bomb_bypass",
+    relPath: "packages/converter/src/yjs_loader.ts",
+    original: "if (firstStructs > maxYjsStructs) {",
+    mutated: "if (false && firstStructs > maxYjsStructs) {",
+    targetTests: ["tests/security.test.ts"],
+  },
+  {
+    name: "gdpr_pseudonym_salt_bypass",
+    relPath: "packages/converter/src/bundle_writer.ts",
+    original: 'if (typeof salt !== "string" || salt.length < MIN_PSEUDONYM_SALT_LENGTH) {',
+    mutated: 'if (false && (typeof salt !== "string" || salt.length < MIN_PSEUDONYM_SALT_LENGTH)) {',
+    targetTests: ["tests/security.test.ts"],
+  },
+  {
+    name: "bundle_symlink_attachments_bypass",
+    relPath: "packages/converter/src/bundle_writer.ts",
+    original: "if (!attDirStat.isDirectory() || attDirStat.isSymbolicLink()) {",
+    mutated: "if (false && (!attDirStat.isDirectory() || attDirStat.isSymbolicLink())) {",
+    targetTests: ["tests/security.test.ts"],
+  },
+  {
+    name: "sdk_sparql_unicode_escape_bypass",
+    relPath: "packages/converter/src/nextgraph_sdk_adapter.ts",
+    original: "if (!STRICT_NTRIPLE_LINE_RE.test(line) || hasDangerousSparqlUnicodeEscape(line)) {",
+    mutated: "if (!STRICT_NTRIPLE_LINE_RE.test(line)) {",
+    targetTests: ["tests/nextgraph_sdk_adapter.test.ts"],
+  },
+  {
+    name: "sdk_canonical_rdf_derivation_bypass",
+    relPath: "packages/converter/src/nextgraph_sdk_adapter.ts",
+    original: "importNextGraphBridgeToInterchange(bundle);",
+    mutated: "/* bypassed */ void bundle;",
+    targetTests: ["tests/nextgraph_sdk_adapter.test.ts"],
+  },
 ];
 
 function createIsolatedWorkspace() {

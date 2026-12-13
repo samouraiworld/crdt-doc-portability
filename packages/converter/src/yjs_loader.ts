@@ -1,6 +1,7 @@
 /** Headless BlockNote 0.22.0 + y-prosemirror Yjs state loader with phased resource limits. */
 
 import { BlockNoteEditor, nodeToBlock } from "@blocknote/core";
+import * as decoding from "lib0/decoding";
 import { yXmlFragmentToProseMirrorRootNode } from "y-prosemirror";
 import * as Y from "yjs";
 
@@ -46,6 +47,44 @@ export function getHeadlessBlockNoteEditor(): BlockNoteEditor {
   return cachedEditor;
 }
 
+/**
+ * Pre-validate a Yjs V2 update header before `Y.applyUpdateV2` runs so a compact RLE bomb
+ * cannot trigger an uncatchable V8 OOM in `new Array(numberOfStructs)`.
+ */
+function precheckYjsV2StructBudget(updateBytes: Uint8Array, maxYjsStructs: number): void {
+  let dec: decoding.Decoder;
+  try {
+    dec = decoding.createDecoder(updateBytes);
+    decoding.readVarUint(dec); // feature flag
+    // Skip the 9 column buffers of UpdateDecoderV2
+    for (let col = 0; col < 9; col++) {
+      decoding.readVarUint8Array(dec);
+    }
+    const numOfStateUpdates = decoding.readVarUint(dec);
+    if (numOfStateUpdates > maxYjsStructs) {
+      throw new YjsLoadError(
+        "YJS_STRUCT_LIMIT_EXCEEDED",
+        `Yjs V2 header declares ${numOfStateUpdates} client updates, exceeding bound of ${maxYjsStructs}.`,
+      );
+    }
+    if (numOfStateUpdates > 0) {
+      const firstStructs = decoding.readVarUint(dec);
+      if (firstStructs > maxYjsStructs) {
+        throw new YjsLoadError(
+          "YJS_STRUCT_LIMIT_EXCEEDED",
+          `Yjs V2 header declares ${firstStructs} structs for first client, exceeding bound of ${maxYjsStructs}.`,
+        );
+      }
+    }
+  } catch (err) {
+    if (err instanceof YjsLoadError) throw err;
+    throw new YjsLoadError(
+      "INVALID_YJS_UPDATE",
+      `Malformed Yjs v2 update header: ${String(err)}`,
+    );
+  }
+}
+
 /** Decode Yjs bytes with phased byte/struct caps and project via pinned BlockNote schema. */
 export function loadBlockNoteFromYjs(
   updateBytes: Uint8Array,
@@ -66,6 +105,10 @@ export function loadBlockNoteFromYjs(
       "INPUT_SIZE_EXCEEDED",
       `Yjs update (${updateBytes.byteLength} bytes) exceeds limit of ${maxInputBytes} bytes.`,
     );
+  }
+
+  if (encodingVersion === 2) {
+    precheckYjsV2StructBudget(updateBytes, maxYjsStructs);
   }
 
   const ydoc = new Y.Doc();

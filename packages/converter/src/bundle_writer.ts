@@ -2,10 +2,15 @@
 
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
+  closeSync,
+  constants as fsConstants,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
+  openSync,
+  readdirSync,
+  readSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -13,7 +18,12 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 
 import { LossTracker } from "./loss_tracker.js";
-import { ALLOWED_ATTACHMENT_EXTS, emitMarkdownFromBlocks } from "./markdown_emitter.js";
+import {
+  ALLOWED_ATTACHMENT_EXTS,
+  DEFAULT_MAX_ATTACHMENTS,
+  DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES,
+  emitMarkdownFromBlocks,
+} from "./markdown_emitter.js";
 import type {
   AnchorsDocument,
   CommentsDocument,
@@ -23,7 +33,11 @@ import type {
   FileDigest,
   InterchangeManifest,
 } from "./types.js";
-import { loadBlockNoteFromYjs, PINNED_BLOCKNOTE_VERSION } from "./yjs_loader.js";
+import {
+  DEFAULT_MAX_INPUT_BYTES,
+  loadBlockNoteFromYjs,
+  PINNED_BLOCKNOTE_VERSION,
+} from "./yjs_loader.js";
 
 const REQUIRED_MANIFEST_FILES = [
   "anchors.json",
@@ -33,6 +47,40 @@ const REQUIRED_MANIFEST_FILES = [
 ] as const;
 
 const ATTACHMENT_REL_RE = /^attachments\/([0-9a-f]{64})\.([a-z0-9]{1,8})$/;
+const MIN_PSEUDONYM_SALT_LENGTH = 16;
+
+function readRegularNoFollowBounded(filePath: string, maxBytes: number, label: string): Uint8Array {
+  const preStat = lstatSync(filePath);
+  if (!preStat.isFile() || preStat.isSymbolicLink()) {
+    throw new Error(`${label} is not a regular non-symlink file.`);
+  }
+  const flags =
+    fsConstants.O_RDONLY | (typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0);
+  const fd = openSync(filePath, flags);
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) {
+      throw new Error(`${label} is not a regular non-symlink file.`);
+    }
+    if (st.size > maxBytes) {
+      throw new Error(`${label} exceeds ${maxBytes}-byte safety limit (${st.size} bytes).`);
+    }
+    const buf = Buffer.allocUnsafe(st.size);
+    let offset = 0;
+    while (offset < st.size) {
+      const read = readSync(fd, buf, offset, st.size - offset, null);
+      if (read === 0) break;
+      offset += read;
+    }
+    const probe = Buffer.allocUnsafe(1);
+    if (readSync(fd, probe, 0, 1, null) > 0) {
+      throw new Error(`${label} grew past ${maxBytes}-byte limit during read.`);
+    }
+    return new Uint8Array(buf.subarray(0, offset));
+  } finally {
+    closeSync(fd);
+  }
+}
 
 function sha256OfBytes(buf: Uint8Array): FileDigest {
   return {
@@ -92,10 +140,18 @@ export function convertYjsToInterchange(
 
   const knownBlockIds = new Set(emitted.anchors.map((a) => a.block_id));
   const pseudonymize = options.pseudonymizeComments ?? true;
-  const salt = options.pseudonymSalt ?? "wc-doc-default-pseudonym-salt";
+  const inputComments = options.comments ?? [];
+  const salt = options.pseudonymSalt;
+  if (pseudonymize && inputComments.length > 0) {
+    if (typeof salt !== "string" || salt.length < MIN_PSEUDONYM_SALT_LENGTH) {
+      throw new Error(
+        `GDPR Art. 4(5) requires a caller-supplied secret pseudonymSalt (>= ${MIN_PSEUDONYM_SALT_LENGTH} chars) when exporting pseudonymized comments.`,
+      );
+    }
+  }
 
   const processedThreads: CommentThread[] = [];
-  for (const thread of options.comments ?? []) {
+  for (const thread of inputComments) {
     const validOffsets =
       Number.isInteger(thread.utf16_start) &&
       Number.isInteger(thread.utf16_end) &&
@@ -117,7 +173,7 @@ export function convertYjsToInterchange(
       messages: thread.messages.map((m) => ({
         message_id: String(m.message_id),
         author_ref: pseudonymize
-          ? pseudonymizeAuthor(salt, String(m.author_ref))
+          ? pseudonymizeAuthor(salt!, String(m.author_ref))
           : String(m.author_ref),
         created_at_utc: String(m.created_at_utc),
         body: String(m.body),
@@ -232,13 +288,12 @@ export function verifyInterchangeBundle(bundleDir: string): InterchangeManifest 
   }
 
   const manifestPath = join(absDir, "manifest.json");
-  const manifestStat = lstatSync(manifestPath);
-  if (!manifestStat.isFile() || manifestStat.isSymbolicLink()) {
-    throw new Error("manifest.json must be a regular non-symlink file.");
-  }
-
-  const manifestRaw = readFileSync(manifestPath, "utf-8");
-  const manifest = JSON.parse(manifestRaw) as InterchangeManifest;
+  const manifestBytes = readRegularNoFollowBounded(
+    manifestPath,
+    DEFAULT_MAX_INPUT_BYTES,
+    "manifest.json",
+  );
+  const manifest = JSON.parse(Buffer.from(manifestBytes).toString("utf-8")) as InterchangeManifest;
 
   if (manifest.schema !== "wc.doc.interchange.v0.1") {
     throw new Error(`Unsupported manifest schema: ${String(manifest.schema)}`);
@@ -258,11 +313,7 @@ export function verifyInterchangeBundle(bundleDir: string): InterchangeManifest 
   for (const name of REQUIRED_MANIFEST_FILES) {
     const expected = manifest.files[name]!;
     const filePath = join(absDir, name);
-    const st = lstatSync(filePath);
-    if (!st.isFile() || st.isSymbolicLink()) {
-      throw new Error(`Bundle entry is not a regular non-symlink file: ${name}`);
-    }
-    const bytes = readFileSync(filePath);
+    const bytes = readRegularNoFollowBounded(filePath, DEFAULT_MAX_INPUT_BYTES, `Bundle entry ${name}`);
     const actual = sha256OfBytes(bytes);
     if (actual.sha256 !== expected.sha256 || actual.byte_length !== expected.byte_length) {
       throw new Error(`Digest mismatch for ${name}: expected ${expected.sha256}, got ${actual.sha256}`);
@@ -272,6 +323,25 @@ export function verifyInterchangeBundle(bundleDir: string): InterchangeManifest 
   if (!Array.isArray(manifest.attachments)) {
     throw new Error("Manifest attachments must be an array.");
   }
+  if (manifest.attachments.length > DEFAULT_MAX_ATTACHMENTS) {
+    throw new Error(
+      `Manifest declares ${manifest.attachments.length} attachments, exceeding limit of ${DEFAULT_MAX_ATTACHMENTS}.`,
+    );
+  }
+
+  // Reject undeclared top-level entries inside the bundle directory.
+  const allowedTopLevel = new Set<string>(["manifest.json", ...REQUIRED_MANIFEST_FILES]);
+  if (manifest.attachments.length > 0) {
+    allowedTopLevel.add("attachments");
+  }
+  for (const entry of readdirSync(absDir)) {
+    if (!allowedTopLevel.has(entry)) {
+      throw new Error(`Undeclared file or directory in bundle root: ${entry}`);
+    }
+  }
+
+  const seenAttachmentPaths = new Set<string>();
+  let totalAttachmentBytes = 0;
 
   if (manifest.attachments.length > 0) {
     const attDirPath = join(absDir, "attachments");
@@ -283,23 +353,51 @@ export function verifyInterchangeBundle(bundleDir: string): InterchangeManifest 
 
   for (const att of manifest.attachments) {
     const { shaFromPath } = validateAttachmentRelPath(att.relative_path);
+    if (seenAttachmentPaths.has(att.relative_path)) {
+      throw new Error(`Duplicate attachment path in manifest: ${att.relative_path}`);
+    }
+    seenAttachmentPaths.add(att.relative_path);
     if (shaFromPath !== att.sha256) {
       throw new Error(
         `Attachment filename hash (${shaFromPath}) does not match declared sha256 (${att.sha256}).`,
+      );
+    }
+    if (
+      !Number.isInteger(att.byte_length) ||
+      att.byte_length < 0 ||
+      att.byte_length > DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES
+    ) {
+      throw new Error(`Invalid attachment byte_length for ${att.relative_path}`);
+    }
+    totalAttachmentBytes += att.byte_length;
+    if (totalAttachmentBytes > DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES) {
+      throw new Error(
+        `Total attachment bytes exceed limit of ${DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES}.`,
       );
     }
     const full = resolve(absDir, att.relative_path);
     if (!full.startsWith(`${absDir}/attachments/`)) {
       throw new Error(`Attachment path traversal blocked: ${att.relative_path}`);
     }
-    const ast = lstatSync(full);
-    if (!ast.isFile() || ast.isSymbolicLink()) {
-      throw new Error(`Attachment is not a regular non-symlink file: ${att.relative_path}`);
-    }
-    const bytes = readFileSync(full);
+    const bytes = readRegularNoFollowBounded(
+      full,
+      att.byte_length,
+      `Attachment ${att.relative_path}`,
+    );
     const actual = sha256OfBytes(bytes);
     if (actual.sha256 !== att.sha256 || actual.byte_length !== att.byte_length) {
       throw new Error(`Attachment digest mismatch for ${att.relative_path}`);
+    }
+  }
+
+  if (manifest.attachments.length > 0) {
+    const declaredBasenames = new Set(
+      manifest.attachments.map((att) => basename(att.relative_path)),
+    );
+    for (const entry of readdirSync(join(absDir, "attachments"))) {
+      if (!declaredBasenames.has(entry)) {
+        throw new Error(`Undeclared file in attachments/ directory: ${entry}`);
+      }
     }
   }
 

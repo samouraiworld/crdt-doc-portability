@@ -159,6 +159,49 @@ describe("NextGraph SDK live adapter", () => {
     );
     expect(docCreateCalled).toBe(false);
 
+    // SPARQL 1.1 §19.2 \u0022 codepoint-escape breakout MUST be refused before doc_create
+    const escapeBreakout =
+      '<urn:a:1> <urn:b:1> "\\u0022 . } } ; DROP ALL ; INSERT DATA { GRAPH <urn:x:1> { <urn:a:1> <urn:b:1> \\u0022" .\n';
+    const escapeSha = createHash("sha256").update(Buffer.from(escapeBreakout, "utf-8")).digest("hex");
+    const escapeBundle = {
+      ntriples: escapeBreakout,
+      envelope: {
+        ...bridge.envelope,
+        rdf: {
+          ...bridge.envelope.rdf,
+          sha256: escapeSha,
+          byte_length: Buffer.byteLength(escapeBreakout, "utf-8"),
+          triple_count: 1,
+        },
+      },
+    };
+    await expect(mountBridgeToNextGraphSession(guardSdk, "sess-1", escapeBundle)).rejects.toThrow(
+      /Invalid N-Triples statement/i,
+    );
+    expect(docCreateCalled).toBe(false);
+
+    // Syntactically valid but UNRELATED RDF graph (re-hashed) MUST be refused before doc_create
+    const unrelatedRdf = '<urn:audit:s> <urn:audit:p> "forged metadata" .\n';
+    const unrelatedSha = createHash("sha256")
+      .update(Buffer.from(unrelatedRdf, "utf-8"))
+      .digest("hex");
+    const unrelatedBundle = {
+      ntriples: unrelatedRdf,
+      envelope: {
+        ...bridge.envelope,
+        rdf: {
+          ...bridge.envelope.rdf,
+          sha256: unrelatedSha,
+          byte_length: Buffer.byteLength(unrelatedRdf, "utf-8"),
+          triple_count: 1,
+        },
+      },
+    };
+    await expect(
+      mountBridgeToNextGraphSession(guardSdk, "sess-1", unrelatedBundle),
+    ).rejects.toThrow(/tampered bridge bundle/i);
+    expect(docCreateCalled).toBe(false);
+
     // Header fetch timeout and async unsubscribe rejection must settle cleanly without unhandled rejection
     const hangHeaderSdk = new InMemoryNextGraphSdk();
     const mountedForHeader = await mountBridgeToNextGraphSession(hangHeaderSdk, "sess-1", bridge);

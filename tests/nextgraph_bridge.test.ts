@@ -92,6 +92,8 @@ describe("NextGraph local-first CRDT + RDF N-Triples bridge", () => {
           title: expectedManifest.title,
           exportedAtUtc: expectedManifest.exported_at_utc,
           comments,
+          // Test-only fixture salt matching the frozen corpus/v1/03-comments-and-anchors golden snapshot.
+          ...(comments.length > 0 ? { pseudonymSalt: "wc-doc-default-pseudonym-salt" } : {}),
           ...(attById.size > 0
             ? {
                 attachmentResolver: (urlOrId: string) => {

@@ -10,8 +10,11 @@ import type {
 } from "./types.js";
 import type { RawBlockNode } from "./yjs_loader.js";
 
-// Unicode Bidi overrides (Trojan Source, incl. U+061C Arabic Letter Mark) + zero-width format controls
-const BIDI_AND_ZW_RE = /[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+// Unicode Bidi overrides (Trojan Source, incl. U+061C Arabic Letter Mark), invisible/zero-width
+// format controls (incl. U+00AD soft hyphen, U+034F CGJ, U+180E, U+FFF9-FFFB), and Unicode Tag
+// characters (U+E0000-E007F, used for ASCII smuggling).
+export const BIDI_AND_ZW_RE =
+  /[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu;
 
 const SAFE_URL_SCHEMES = new Set(["https:", "http:", "mailto:"]);
 export const ALLOWED_ATTACHMENT_EXTS = new Set([
@@ -82,9 +85,9 @@ function sanitizeProseText(
   sourceType: string,
   tracker: LossTracker,
 ): string {
-  const cleaned = stripBidiControls(raw, blockId, sourceType, tracker).replace(/\r\n?/g, "\n");
+  const cleaned = stripBidiControls(raw, blockId, sourceType, tracker).replace(/\r\n?|\n/g, "\n");
   // Escape HTML angle brackets AND CommonMark punctuation so raw prose cannot inject
-  // active Markdown links, remote images (tracking pixels), headings, or raw HTML.
+  // active Markdown links, remote images (tracking pixels), or raw HTML.
   return cleaned
     .replace(/\\/g, "\\\\")
     .replace(/&/g, "&amp;")
@@ -93,13 +96,26 @@ function sanitizeProseText(
     .replace(/([`*_[\]()!~])/g, "\\$1");
 }
 
+/** Escape CommonMark/GFM block-starting markers at the actual start of a paragraph line. */
+function escapeParagraphLineStart(line: string): string {
+  return line.replace(
+    /^([ \t]*)(#{1,6}(?=[ \t]|$)|[-+=]+(?=[ \t]|$)|\||(\d{1,9})([.)])(?=[ \t]|$))/,
+    (_m, lead: string, marker: string, digits?: string, delim?: string) => {
+      if (digits && delim) {
+        return `${lead}${digits}\\${delim}`;
+      }
+      return `${lead}\\${marker}`;
+    },
+  );
+}
+
 function sanitizeLabelText(
   raw: string,
   blockId: string,
   sourceType: string,
   tracker: LossTracker,
 ): string {
-  return sanitizeProseText(raw, blockId, sourceType, tracker).replace(/\r?\n/g, " ");
+  return sanitizeProseText(raw, blockId, sourceType, tracker).replace(/\r\n?|\n/g, " ");
 }
 
 function validateLinkUrl(
@@ -241,7 +257,11 @@ function validateLinkUrl(
     );
     return null;
   }
-  return bidiClean.replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return bidiClean
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29")
+    .replace(/</g, "%3C")
+    .replace(/>/g, "%3E");
 }
 
 function dynamicFence(code: string): string {
@@ -251,7 +271,7 @@ function dynamicFence(code: string): string {
 }
 
 function escapeTableCell(text: string): string {
-  return text.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return text.replace(/\|/g, "\\|").replace(/\r\n?|\n/g, " ");
 }
 
 function formatInlineCodeSpan(rawCode: string): string {
@@ -331,8 +351,20 @@ function renderInlineContent(
       }
 
       if (styles["code"] === true) {
-        // CommonMark code spans are literal: strip Bidi controls only, do NOT HTML-escape &<>!
-        const cleanCode = stripBidiControls(item.text, blockId, sourceType, tracker);
+        // CommonMark §6.1: code spans are literal, AND line endings inside code spans must be
+        // normalized to single spaces so an HTML block (e.g. `<script>` after `\n` or `\r`)
+        // can never interrupt the paragraph and escape the code span as raw HTML.
+        const stripped = stripBidiControls(item.text, blockId, sourceType, tracker);
+        const cleanCode = stripped.replace(/\r\n?|\n/g, " ");
+        if (cleanCode !== stripped) {
+          tracker.recordEvent(
+            "degraded",
+            "INLINE_CODE_NEWLINE_NORMALIZED",
+            blockId,
+            sourceType,
+            "Line endings inside inline code span normalized to spaces to prevent raw HTML block injection.",
+          );
+        }
         out.push(formatInlineCodeSpan(cleanCode));
       } else {
         let rendered = sanitizeProseText(item.text, blockId, sourceType, tracker);
@@ -476,6 +508,15 @@ export function emitMarkdownFromBlocks(
           }
         }
       }
+      if (dropStack.length > 0) {
+        tracker.recordEvent(
+          "dropped",
+          "MAX_BLOCK_DEPTH_OVERFLOW",
+          block.id,
+          block.type,
+          `At least ${dropStack.length} additional nested descendant subtrees exceeded the 10,000-node drop enumeration cap.`,
+        );
+      }
       continue;
     }
 
@@ -509,12 +550,15 @@ export function emitMarkdownFromBlocks(
       const rawLevel = typeof block.props["level"] === "number" ? block.props["level"] : 1;
       const level = Math.min(6, Math.max(1, Math.trunc(rawLevel)));
       const text = renderInlineContent(block.content, block.id, block.type, tracker).replace(
-        /\r?\n/g,
+        /\r\n?|\n/g,
         " ",
       );
       lines.push(`${"#".repeat(level)} ${text}`);
     } else if (block.type === "paragraph") {
-      const text = renderInlineContent(block.content, block.id, block.type, tracker);
+      const text = renderInlineContent(block.content, block.id, block.type, tracker).replace(
+        /\r\n?|\n/g,
+        "\n",
+      );
       if (depth > 0) {
         tracker.recordEvent(
           "degraded",
@@ -524,19 +568,25 @@ export function emitMarkdownFromBlocks(
           "Nested non-list child paragraph flattened in Markdown.",
         );
       }
-      const splitLines = text.split("\n");
+      const splitLines = text.split("\n").map(escapeParagraphLineStart);
       for (let li = 0; li < splitLines.length; li++) {
         lines.push(li < splitLines.length - 1 ? `${splitLines[li]}\\` : splitLines[li]!);
       }
     } else if (block.type === "quote") {
-      const text = renderInlineContent(block.content, block.id, block.type, tracker);
+      const text = renderInlineContent(block.content, block.id, block.type, tracker).replace(
+        /\r\n?|\n/g,
+        "\n",
+      );
       for (const qLine of text.split("\n")) {
         lines.push(`> ${qLine}`);
       }
     } else if (block.type === "divider") {
       lines.push("---");
     } else if (block.type === "bulletListItem") {
-      const text = renderInlineContent(block.content, block.id, block.type, tracker);
+      const text = renderInlineContent(block.content, block.id, block.type, tracker).replace(
+        /\r\n?|\n/g,
+        "\n",
+      );
       const parts = text.split("\n");
       lines.push(`${indent}- ${parts[0]}`);
       for (let li = 1; li < parts.length; li++) {
@@ -545,7 +595,10 @@ export function emitMarkdownFromBlocks(
     } else if (block.type === "numberedListItem") {
       const nextNum = (numberedByDepth.get(depth) ?? 0) + 1;
       numberedByDepth.set(depth, nextNum);
-      const text = renderInlineContent(block.content, block.id, block.type, tracker);
+      const text = renderInlineContent(block.content, block.id, block.type, tracker).replace(
+        /\r\n?|\n/g,
+        "\n",
+      );
       const parts = text.split("\n");
       lines.push(`${indent}${nextNum}. ${parts[0]}`);
       for (let li = 1; li < parts.length; li++) {
@@ -553,7 +606,10 @@ export function emitMarkdownFromBlocks(
       }
     } else if (block.type === "checkListItem") {
       const checked = block.props["checked"] === true ? "x" : " ";
-      const text = renderInlineContent(block.content, block.id, block.type, tracker);
+      const text = renderInlineContent(block.content, block.id, block.type, tracker).replace(
+        /\r\n?|\n/g,
+        "\n",
+      );
       const parts = text.split("\n");
       lines.push(`${indent}- [${checked}] ${parts[0]}`);
       for (let li = 1; li < parts.length; li++) {

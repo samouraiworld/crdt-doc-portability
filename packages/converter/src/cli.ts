@@ -73,6 +73,34 @@ function readFileBounded(path: string, maxBytes: number): Uint8Array {
   }
 }
 
+const RFC3339_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
+function validateExportedAt(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  if (!RFC3339_UTC_RE.test(raw) || Number.isNaN(Date.parse(raw))) {
+    console.error(`Invalid --exported-at timestamp (expected RFC 3339 UTC): ${JSON.stringify(raw)}`);
+    process.exit(2);
+  }
+  return raw;
+}
+
+function loadValidatedComments(commentsPath: string): readonly CommentThread[] {
+  const commentsText = Buffer.from(
+    readFileBounded(commentsPath, DEFAULT_MAX_INPUT_BYTES),
+  ).toString("utf-8");
+  const parsed = JSON.parse(commentsText) as { readonly threads?: unknown };
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.threads)) {
+    console.error("Invalid --comments JSON: expected an object with an array 'threads' field.");
+    process.exit(2);
+  }
+  return parsed.threads as readonly CommentThread[];
+}
+
+function readOptionalSalt(saltFile: string | undefined): string | undefined {
+  if (!saltFile) return undefined;
+  return Buffer.from(readFileBounded(saltFile, 4096)).toString("utf-8").trim();
+}
+
 function main(argv: readonly string[]): void {
   const cmd = argv[0];
   if (cmd === "export") {
@@ -87,6 +115,7 @@ function main(argv: readonly string[]): void {
         "--yjs-encoding-version",
         "--comments",
         "--exported-at",
+        "--pseudonym-salt-file",
       ]),
     );
     const inPath = flags.get("--in");
@@ -107,19 +136,11 @@ function main(argv: readonly string[]): void {
     const title = flags.get("--title") ?? basename(inPath, ".yjs");
     const documentId = flags.get("--doc-id") ?? title;
     const fragmentName = flags.get("--fragment") ?? "prosemirror";
-    const exportedAtUtc = flags.get("--exported-at") ?? null;
+    const exportedAtUtc = validateExportedAt(flags.get("--exported-at"));
     const commentsPath = flags.get("--comments");
+    const pseudonymSalt = readOptionalSalt(flags.get("--pseudonym-salt-file"));
 
-    let comments: readonly CommentThread[] = [];
-    if (commentsPath) {
-      const commentsText = Buffer.from(
-        readFileBounded(commentsPath, DEFAULT_MAX_INPUT_BYTES),
-      ).toString("utf-8");
-      const parsed = JSON.parse(commentsText) as {
-        readonly threads?: readonly CommentThread[];
-      };
-      comments = parsed.threads ?? [];
-    }
+    const comments: readonly CommentThread[] = commentsPath ? loadValidatedComments(commentsPath) : [];
 
     const bytes = readFileBounded(inPath, DEFAULT_MAX_INPUT_BYTES);
     const result = convertYjsToInterchange(bytes, {
@@ -129,6 +150,7 @@ function main(argv: readonly string[]): void {
       yjsEncodingVersion,
       exportedAtUtc,
       comments,
+      ...(pseudonymSalt !== undefined ? { pseudonymSalt } : {}),
     });
     writeInterchangeBundle(outPath, result);
     console.log(
@@ -171,6 +193,7 @@ function main(argv: readonly string[]): void {
         "--yjs-encoding-version",
         "--comments",
         "--exported-at",
+        "--pseudonym-salt-file",
       ]),
     );
     const inPath = flags.get("--in");
@@ -191,19 +214,11 @@ function main(argv: readonly string[]): void {
     const title = flags.get("--title") ?? basename(inPath, ".yjs");
     const documentId = flags.get("--doc-id") ?? title;
     const fragmentName = flags.get("--fragment") ?? "prosemirror";
-    const exportedAtUtc = flags.get("--exported-at") ?? null;
+    const exportedAtUtc = validateExportedAt(flags.get("--exported-at"));
     const commentsPath = flags.get("--comments");
+    const pseudonymSalt = readOptionalSalt(flags.get("--pseudonym-salt-file"));
 
-    let comments: readonly CommentThread[] = [];
-    if (commentsPath) {
-      const commentsText = Buffer.from(
-        readFileBounded(commentsPath, DEFAULT_MAX_INPUT_BYTES),
-      ).toString("utf-8");
-      const parsed = JSON.parse(commentsText) as {
-        readonly threads?: readonly CommentThread[];
-      };
-      comments = parsed.threads ?? [];
-    }
+    const comments: readonly CommentThread[] = commentsPath ? loadValidatedComments(commentsPath) : [];
 
     const bytes = readFileBounded(inPath, DEFAULT_MAX_INPUT_BYTES);
     const bridge = exportYjsToNextGraphBridge(bytes, {
@@ -213,6 +228,7 @@ function main(argv: readonly string[]): void {
       yjsEncodingVersion,
       exportedAtUtc,
       comments,
+      ...(pseudonymSalt !== undefined ? { pseudonymSalt } : {}),
     });
     writeNextGraphBridgeBundle(outPath, bridge);
     console.log(

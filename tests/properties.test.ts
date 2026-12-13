@@ -235,14 +235,34 @@ describe("deterministic property-based proofs (fast-check)", () => {
     );
   });
 
-  it("escapes raw HTML tags and Markdown tracking-pixel syntax in arbitrary prose", () => {
+  it("never emits raw HTML AST nodes across arbitrary prose, inline code, newlines, and styles", async () => {
+    const { unified } = await import("unified");
+    const { default: remarkParse } = await import("remark-parse");
+    const { default: remarkGfm } = await import("remark-gfm");
+    const parser = unified().use(remarkParse).use(remarkGfm);
+
+    const hasHtmlAst = (node: { type?: string; children?: unknown[] }): boolean =>
+      node.type === "html" ||
+      (Array.isArray(node.children) &&
+        node.children.some((c) => hasHtmlAst(c as { type?: string; children?: unknown[] })));
+
     const hostileProseArb = fc.tuple(
-      fc.constantFrom("<script>alert(1)</script>", "<img src=x onerror=1>", "<svg/onload=1>"),
+      fc.constantFrom("<script>alert(1)</script>", "<img src=x onerror=1>", "<svg/onload=1>", "<div>x</div>"),
+      fc.constantFrom("", "\n", "\r", "\r\n", "\n\n"),
       fc.stringMatching(/^[a-z]{1,8}$/),
+      fc.record({
+        code: fc.boolean(),
+        bold: fc.boolean(),
+        italic: fc.boolean(),
+      }),
     );
 
     fc.assert(
-      fc.property(hostileProseArb, ([htmlPayload, slug]) => {
+      fc.property(hostileProseArb, ([htmlPayload, sep, slug, styles]) => {
+        const activeStyles: Record<string, boolean> = {};
+        if (styles.code) activeStyles["code"] = true;
+        if (styles.bold) activeStyles["bold"] = true;
+        if (styles.italic) activeStyles["italic"] = true;
         const yjsBytes = makeBlocksYjs([
           {
             id: "h-prose",
@@ -251,8 +271,8 @@ describe("deterministic property-based proofs (fast-check)", () => {
             content: [
               {
                 type: "text",
-                text: `${htmlPayload} ![px](https://evil.test/${slug}.png)`,
-                styles: {},
+                text: `prefix${sep}${htmlPayload} ![px](https://evil.test/${slug}.png)`,
+                styles: activeStyles,
               },
             ],
             children: [],
@@ -262,11 +282,12 @@ describe("deterministic property-based proofs (fast-check)", () => {
           documentId: "prose-prop",
           title: "Prose Guard",
         });
-        expect(res.markdown).not.toContain("<script");
-        expect(res.markdown).not.toContain("<img");
-        expect(res.markdown).not.toContain("<svg");
-        expect(res.markdown).toContain("&lt;");
-        expect(res.markdown).toContain("\\!\\[px\\]");
+        const tree = parser.parse(res.markdown) as { type?: string; children?: unknown[] };
+        expect(hasHtmlAst(tree)).toBe(false);
+        if (!styles.code) {
+          expect(res.markdown).toContain("&lt;");
+          expect(res.markdown).toContain("\\!\\[px\\]");
+        }
       }),
       FC_OPTS,
     );

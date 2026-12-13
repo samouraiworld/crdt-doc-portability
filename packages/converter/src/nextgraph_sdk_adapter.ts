@@ -15,7 +15,11 @@
 import { createHash } from "node:crypto";
 
 import { convertYjsToInterchange } from "./bundle_writer.js";
-import type { NextGraphBridgeBundle } from "./nextgraph_bridge.js";
+import { BIDI_AND_ZW_RE } from "./markdown_emitter.js";
+import {
+  importNextGraphBridgeToInterchange,
+  type NextGraphBridgeBundle,
+} from "./nextgraph_bridge.js";
 import type { ConversionResult } from "./types.js";
 import { DEFAULT_MAX_INPUT_BYTES } from "./yjs_loader.js";
 
@@ -120,6 +124,33 @@ const STRICT_NTRIPLE_LINE_RE = new RegExp(
   `^${NT_IRI_PART} ${NT_IRI_PART} (?:${NT_IRI_PART}|${NT_LIT_PART}) \\.$`,
 );
 
+// SPARQL 1.1 §19.2 processes \uXXXX / \UXXXXXXXX codepoint escapes BEFORE lexing,
+// so escapes decoding to quotes, backslashes, braces, angle brackets, or CR/LF could break out of a literal.
+const SPARQL_DANGEROUS_CODEPOINT_ESCAPES = new Set([
+  0x0a, // \n
+  0x0d, // \r
+  0x22, // "
+  0x27, // '
+  0x3c, // <
+  0x3e, // >
+  0x5c, // \
+  0x7b, // {
+  0x7d, // }
+]);
+
+function hasDangerousSparqlUnicodeEscape(line: string): boolean {
+  const escRe = /\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))/g;
+  let match: RegExpExecArray | null;
+  while ((match = escRe.exec(line)) !== null) {
+    const hex = match[1] ?? match[2]!;
+    const cp = Number.parseInt(hex, 16);
+    if (SPARQL_DANGEROUS_CODEPOINT_ESCAPES.has(cp)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function parseAndValidateBridgeTriples(bundle: NextGraphBridgeBundle): readonly string[] {
   const rdfBytes = Buffer.from(bundle.ntriples, "utf-8");
   const actualRdfSha = sha256Hex(new Uint8Array(rdfBytes));
@@ -142,9 +173,9 @@ function parseAndValidateBridgeTriples(bundle: NextGraphBridgeBundle): readonly 
     );
   }
   for (const line of lines) {
-    if (!STRICT_NTRIPLE_LINE_RE.test(line)) {
+    if (!STRICT_NTRIPLE_LINE_RE.test(line) || hasDangerousSparqlUnicodeEscape(line)) {
       throw new Error(
-        `Invalid N-Triples statement refused before SPARQL update: ${line.slice(0, 64)}`,
+        `Invalid N-Triples statement refused before SPARQL update: ${JSON.stringify(line.slice(0, 64))}`,
       );
     }
   }
@@ -184,6 +215,20 @@ export async function mountBridgeToNextGraphSession(
   const className = options.className ?? "data:container";
   const destination = options.destination ?? "store";
 
+  // 1. Pre-validate all RDF digests, counts, and strict SPARQL-safe N-Triples grammar first
+  // so hostile SPARQL syntax / codepoint escapes are always rejected immediately.
+  parseAndValidateBridgeTriples(bundle);
+
+  // 2. Verify full CRDT -> interchange_manifest -> canonical RDF graph derivation BEFORE any SDK call.
+  // This closes manifest/title tampering, strict base64 validation, and unrelated-RDF injection.
+  try {
+    importNextGraphBridgeToInterchange(bundle);
+  } catch (err) {
+    throw new Error(
+      `Refused mounting tampered bridge bundle: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
   const yjsBytes = new Uint8Array(Buffer.from(bundle.envelope.crdt.state_base64, "base64"));
   if (yjsBytes.byteLength === 0 || yjsBytes.byteLength > DEFAULT_MAX_INPUT_BYTES) {
     throw new Error(
@@ -196,12 +241,14 @@ export async function mountBridgeToNextGraphSession(
     );
   }
   const actualSha = sha256Hex(yjsBytes);
-  if (
-    actualSha !== bundle.envelope.crdt.state_sha256 ||
-    actualSha !== bundle.envelope.interchange_manifest.source_state_sha256
-  ) {
+  if (actualSha !== bundle.envelope.crdt.state_sha256) {
     throw new Error(
       `Refused mounting tampered bridge bundle: expected Yjs SHA-256 ${bundle.envelope.crdt.state_sha256}, got ${actualSha}.`,
+    );
+  }
+  if (actualSha !== bundle.envelope.interchange_manifest.source_state_sha256) {
+    throw new Error(
+      `Refused mounting tampered bridge bundle: expected manifest source_state_sha256 ${bundle.envelope.interchange_manifest.source_state_sha256}, got ${actualSha}.`,
     );
   }
   const expectedDocIri = `urn:wcdoc:sha256:${actualSha}`;
@@ -210,8 +257,8 @@ export async function mountBridgeToNextGraphSession(
       `Refused tampered bridge bundle: document_iri ${bundle.envelope.document_iri} does not match ${expectedDocIri}.`,
     );
   }
-  // Pre-validate all RDF digests, counts, and strict N-Triples grammar before mutating NextGraph.
-  parseAndValidateBridgeTriples(bundle);
+
+  const safeTitle = bundle.envelope.title.replace(BIDI_AND_ZW_RE, "");
 
   const rawNuri = await sdk.doc_create(
     sessionId,
@@ -227,7 +274,7 @@ export async function mountBridgeToNextGraphSession(
   await sdk.update_header(
     sessionId,
     docNuri,
-    bundle.envelope.title,
+    safeTitle,
     options.about ?? `Imported from wc.doc.interchange.v0.1 (${bundle.envelope.document_id})`,
   );
 
@@ -249,6 +296,8 @@ export interface ExportFromNextGraphOptions {
   readonly exportedAtUtc?: string | null;
   readonly expectedStateSha256?: string;
   readonly crdt?: NextGraphYjsCrdt;
+  readonly fragmentName?: string;
+  readonly yjsEncodingVersion?: 1 | 2;
   readonly timeoutMs?: number;
 }
 
@@ -368,6 +417,10 @@ export async function exportNextGraphDocToInterchange(
     documentId: options.documentId ?? safeNuri,
     title,
     exportedAtUtc: options.exportedAtUtc ?? null,
+    ...(options.fragmentName !== undefined ? { fragmentName: options.fragmentName } : {}),
+    ...(options.yjsEncodingVersion !== undefined
+      ? { yjsEncodingVersion: options.yjsEncodingVersion }
+      : {}),
   });
 
   return {
