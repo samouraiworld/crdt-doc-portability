@@ -116,8 +116,13 @@ export function loadBlockNoteFromYjs(
     return { blocks: [], fragmentName, yjsEncodingVersion: encodingVersion };
   }
 
-  // Iterative pre-scan of Y.XmlFragment nesting depth before recursive ProseMirror projection
-  // so a maliciously deeply nested document cannot trigger a JS stack overflow.
+  // Linear iterative pre-scan of Y.XmlFragment nesting depth before recursive ProseMirror
+  // projection so deeply nested documents cannot trigger a JS stack overflow, and preserve
+  // custom/unknown block nodes that BlockNote's default schema would otherwise strip silently.
+  const editor = getHeadlessBlockNoteEditor();
+  const knownPmNodes = new Set(Object.keys(editor.pmSchema.nodes));
+  const unknownBlocks: RawBlockNode[] = [];
+
   const MAX_XML_DEPTH = 256;
   const depthStack: Array<{ readonly node: Y.XmlFragment | Y.XmlElement; readonly depth: number }> = [
     { node: fragment, depth: 0 },
@@ -132,19 +137,34 @@ export function loadBlockNoteFromYjs(
         `Yjs XmlFragment nesting depth (${cur.depth}) or node count exceeds safety cap.`,
       );
     }
-    for (let i = 0; i < cur.node.length; i++) {
-      const child = cur.node.get(i);
+    const children = cur.node.toArray();
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
       if (child instanceof Y.XmlElement) {
         // Assign deterministic fallback ID if a blockContainer lacks an id attribute
         if (child.nodeName === "blockContainer" && !child.getAttribute("id")) {
           child.setAttribute("id", `anon-${visitedXmlNodes}-${i}`);
+        }
+        if (
+          cur.node instanceof Y.XmlElement &&
+          cur.node.nodeName === "blockContainer" &&
+          !knownPmNodes.has(child.nodeName)
+        ) {
+          const parentId = String(cur.node.getAttribute("id") ?? `anon-unknown-${visitedXmlNodes}-${i}`);
+          const plainText = child.toString().replace(/<[^>]+>/g, "").trim();
+          unknownBlocks.push({
+            id: parentId,
+            type: child.nodeName,
+            props: {},
+            content: plainText ? [{ type: "text", text: plainText, styles: {} }] : [],
+            children: [],
+          });
         }
         depthStack.push({ node: child, depth: cur.depth + 1 });
       }
     }
   }
 
-  const editor = getHeadlessBlockNoteEditor();
   const pmDoc = yXmlFragmentToProseMirrorRootNode(fragment, editor.pmSchema);
   const blocks: RawBlockNode[] = [];
 
@@ -158,6 +178,9 @@ export function loadBlockNoteFromYjs(
       );
       blocks.push(converted as unknown as RawBlockNode);
     });
+  }
+  for (const unknownBlock of unknownBlocks) {
+    blocks.push(unknownBlock);
   }
 
   return { blocks, fragmentName, yjsEncodingVersion: encodingVersion };

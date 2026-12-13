@@ -123,6 +123,19 @@ function validateLinkUrl(
     return null;
   }
 
+  // Reject HTML character references in URL destinations so Markdown parsers cannot
+  // decode entities (e.g. javascript&#58;alert(1)) into prohibited schemes after validation.
+  if (/&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(bidiClean)) {
+    tracker.recordEvent(
+      "security",
+      "UNSAFE_URL_SCHEME",
+      blockId,
+      sourceType,
+      "Link destination containing HTML character references neutralized.",
+    );
+    return null;
+  }
+
   // Reject malformed percent-encoding (never allow bypass via invalid %XX)
   let decoded: string;
   try {
@@ -197,7 +210,12 @@ function validateLinkUrl(
       );
       return null;
     }
-    return bidiClean.replace(/\(/g, "%28").replace(/\)/g, "%29");
+    return bidiClean
+      .replace(/</g, "%3C")
+      .replace(/>/g, "%3E")
+      .replace(/"/g, "%22")
+      .replace(/\(/g, "%28")
+      .replace(/\)/g, "%29");
   }
 
   // Valid relative path (e.g., docs/guide.md, ./intro.md, /section/a, #anchor) without traversal
@@ -600,7 +618,7 @@ export function emitMarkdownFromBlocks(
       const name =
         typeof block.props["name"] === "string" && block.props["name"]
           ? sanitizeLabelText(block.props["name"], block.id, block.type, tracker)
-          : caption || block.id;
+          : caption || sanitizeLabelText(block.id, block.id, block.type, tracker);
 
       let decodedUrl = url;
       try {

@@ -141,7 +141,7 @@ describe("NextGraph local-first CRDT + RDF N-Triples bridge", () => {
 
   it("escapes quotes, newlines, backslashes, and Unicode bidi overrides in RDF N-Triples", () => {
     const yjsBytes = readFileSync(join(CORPUS_V1, "01-basic-structured", "input.yjs"));
-    const hostileTitle = 'Report "Alpha"\n<urn:spoof> <urn:p> "injected" .\r\t\\\u202Eevil';
+    const hostileTitle = 'Report "Alpha"\n<urn:spoof> <urn:p> "injected" .\r\t\\\u202E\u061C\u200Bevil';
     const bundle = exportYjsToNextGraphBridge(yjsBytes, {
       documentId: "doc-hostile-nt",
       title: hostileTitle,
@@ -155,7 +155,9 @@ describe("NextGraph local-first CRDT + RDF N-Triples bridge", () => {
       expect(line.endsWith(" .")).toBe(true);
     }
     expect(bundle.ntriples).not.toContain("\u202E");
-    expect(bundle.ntriples).toContain("\\u202E");
+    expect(bundle.ntriples).not.toContain("\u061C");
+    expect(bundle.ntriples).not.toContain("\u200B");
+    expect(bundle.ntriples).toContain("\\u202E\\u061C\\u200B");
     expect(bundle.ntriples).toContain('\\"Alpha\\"\\n');
 
     // Still round-trips cleanly.

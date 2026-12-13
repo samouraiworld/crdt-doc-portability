@@ -233,7 +233,7 @@ function main(argv: readonly string[]): void {
     const outPath = flags.get("--out");
     if (!inPath || !outPath) usage();
 
-    const bridge = readNextGraphBridgeBundle(inPath, DEFAULT_MAX_INPUT_BYTES);
+    const bridge = readNextGraphBridgeBundle(inPath);
     const imported = importNextGraphBridgeToInterchange(bridge, DEFAULT_MAX_INPUT_BYTES);
     writeInterchangeBundle(outPath, imported.conversion);
     console.log(

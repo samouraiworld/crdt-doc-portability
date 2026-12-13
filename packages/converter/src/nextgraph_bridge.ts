@@ -51,6 +51,8 @@ const STRICT_BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9
 const SAFE_IRI_RE = /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|\\^`]+$/;
 const ATTACHMENT_REL_RE = /^attachments\/([0-9a-f]{64})\.([a-z0-9]{1,8})$/;
 const MAX_EMBEDDED_ATTACHMENTS = 256;
+const DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
+const DEFAULT_MAX_ENVELOPE_BYTES = 96 * 1024 * 1024;
 
 export interface NextGraphEmbeddedAttachment extends AttachmentManifestEntry {
   readonly content_base64: string;
@@ -138,6 +140,10 @@ function ntLiteral(raw: string, datatypeIri?: string): string {
     } else if (
       code <= 0x1f ||
       code === 0x7f ||
+      code === 0x061c ||
+      (code >= 0x200b && code <= 0x200f) ||
+      code === 0x2060 ||
+      code === 0xfeff ||
       (code >= 0x202a && code <= 0x202e) ||
       (code >= 0x2066 && code <= 0x2069)
     ) {
@@ -354,6 +360,7 @@ export function packageConversionToNextGraphBridge(
 export function importNextGraphBridgeToInterchange(
   bundle: NextGraphBridgeBundle,
   maxBytes: number = DEFAULT_MAX_INPUT_BYTES,
+  maxTotalAttachmentBytes: number = DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES,
 ): { readonly yjsStateBytes: Uint8Array; readonly conversion: ConversionResult } {
   const { envelope, ntriples } = bundle;
   if (envelope.schema !== "wc.nextgraph.bridge.v0.1") {
@@ -417,9 +424,11 @@ export function importNextGraphBridgeToInterchange(
     if (!relMatch || relMatch[1] !== att.sha256) {
       throw new Error(`Invalid or mismatched attachment relative_path: ${att.relative_path}`);
     }
-    const remainingBudget = maxBytes - totalDecodedAttachmentBytes;
+    const remainingBudget = maxTotalAttachmentBytes - totalDecodedAttachmentBytes;
     if (remainingBudget < 0) {
-      throw new Error(`Aggregate embedded attachment bytes exceed hard limit of ${maxBytes} bytes.`);
+      throw new Error(
+        `Aggregate embedded attachment bytes exceed hard limit of ${maxTotalAttachmentBytes} bytes.`,
+      );
     }
     const bytes = decodeStrictBase64(att.content_base64, remainingBudget, `attachment:${att.id}`);
     totalDecodedAttachmentBytes += bytes.byteLength;
@@ -566,8 +575,12 @@ export function writeNextGraphBridgeBundle(targetDir: string, bundle: NextGraphB
   }
 }
 
-/** Open a regular non-symlink file with O_NOFOLLOW|O_NONBLOCK and read bounded UTF-8 bytes from the same fd. */
+/** Reject symlinks portably (lstatSync + O_NOFOLLOW|O_NONBLOCK) and read bounded UTF-8 bytes from the same fd. */
 function readRegularFileUtf8Bounded(filePath: string, maxBytes: number): string {
+  const preStat = lstatSync(filePath);
+  if (!preStat.isFile() || preStat.isSymbolicLink()) {
+    throw new Error(`NextGraph bridge entry is not a regular non-symlink file: ${basename(filePath)}`);
+  }
   const flags =
     fsConstants.O_RDONLY |
     (fsConstants.O_NOFOLLOW ?? 0) |
@@ -612,7 +625,7 @@ function readRegularFileUtf8Bounded(filePath: string, maxBytes: number): string 
 /** Read and verify an on-disk NextGraph bridge directory (rejects symlinks, FIFOs, and oversized files). */
 export function readNextGraphBridgeBundle(
   bundleDir: string,
-  maxBytes: number = DEFAULT_MAX_INPUT_BYTES,
+  maxBytes: number = DEFAULT_MAX_ENVELOPE_BYTES,
 ): NextGraphBridgeBundle {
   const absDir = resolve(bundleDir);
   const rootStat = lstatSync(absDir);

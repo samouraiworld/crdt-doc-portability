@@ -12,7 +12,7 @@ Multiple European open-source workspace platforms store collaborative documents 
 
 - **[Specification (`spec/v0.1.md`)](./spec/v0.1.md)** (`CC-BY-4.0`): open interchange archive format (`wc.doc.interchange.v0.1`), deterministic BlockNote/Yjs schema mapping rules, explicit loss taxonomy, and zero-server confidentiality guarantees.
 - **[Reference Corpus (`corpus/v1/`)](./corpus/v1/)**: 5 real BlockNote `0.22.0` / Yjs binary documents with SHA-256 checksummed expected `.wcdoc` bundles.
-- **Client-Side Converter & CLI (`packages/converter/`)**: deterministic `.wcdoc` exporter/verifier plus a reversible **NextGraph-compatible local-first CRDT + RDF N-Triples bridge** (`wc.nextgraph.bridge.v0.1`, schema in [`schemas/nextgraph-envelope.schema.json`](./schemas/nextgraph-envelope.schema.json)) preserving lossless Yjs CRDT state alongside W3C RDF 1.1 N-Triples (`graph.nt`).
+- **Client-Side Converter & CLI (`packages/converter/`)**: deterministic `.wcdoc` exporter/verifier plus a reversible **NextGraph-compatible local-first CRDT + RDF N-Triples bridge** (`wc.nextgraph.bridge.v0.1`, schema in [`schemas/nextgraph-envelope.schema.json`](./schemas/nextgraph-envelope.schema.json)) preserving lossless Yjs CRDT state alongside W3C RDF 1.1 N-Triples (`graph.nt`). Comment authors are HMAC-pseudonymized by default; document contents remain cleartext inside local bundles and rely on the host local-first store (e.g., NextGraph E2EE storage) for encryption at rest.
 - **[Implementation Plan (`PLAN.md`)](./PLAN.md)**: milestone plan and architectural notes.
 
 ## Quickstart

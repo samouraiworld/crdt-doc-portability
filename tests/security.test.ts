@@ -267,4 +267,60 @@ describe("security defenses and Yjs resource guards", () => {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("neutralizes HTML entity URL schemes, hostile media block IDs, and preserves unknown Yjs blocks", () => {
+    // 1. HTML character reference in URL destination (javascript&#58;alert(1)) must not emit a link
+    const entityLinkYjs = makeBlocksYjs([
+      {
+        id: "blk-entity-url",
+        type: "paragraph",
+        props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
+        content: [
+          {
+            type: "link",
+            href: "javascript&#58;alert(1)",
+            content: [{ type: "text", text: "Click", styles: {} }],
+          },
+        ],
+        children: [],
+      },
+      {
+        id: "evil] ![pixel](https://attacker.example/p.png) [",
+        type: "image",
+        props: { url: "https://attacker.example/remote.png", caption: "", name: "" },
+        content: undefined,
+        children: [],
+      },
+    ]);
+    const res = convertYjsToInterchange(entityLinkYjs, {
+      documentId: "sec-entity-id",
+      title: "Entity & ID Defense",
+    });
+    expect(res.markdown).not.toContain("](javascript");
+    expect(res.markdown).not.toContain("![pixel](");
+    expect(res.lossReport.events.some((e) => e.code === "UNSAFE_URL_SCHEME")).toBe(true);
+
+    // 2. Custom/unknown Yjs block inside blockContainer must trigger UNKNOWN_BLOCK_TYPE, not silent 10000 fidelity
+    const customDoc = new Y.Doc();
+    customDoc.clientID = 777;
+    const frag = customDoc.getXmlFragment("prosemirror");
+    const group = new Y.XmlElement("blockGroup");
+    const container = new Y.XmlElement("blockContainer");
+    container.setAttribute("id", "blk-custom-1");
+    const customEl = new Y.XmlElement("vendorCallout");
+    const txt = new Y.XmlText();
+    txt.insert(0, "Important vendor callout body");
+    customEl.insert(0, [txt]);
+    container.insert(0, [customEl]);
+    group.insert(0, [container]);
+    frag.insert(0, [group]);
+
+    const customRes = convertYjsToInterchange(Y.encodeStateAsUpdate(customDoc), {
+      documentId: "sec-custom-block",
+      title: "Custom Block Preservation",
+    });
+    expect(customRes.markdown).toContain("Important vendor callout body");
+    expect(customRes.lossReport.summary.fidelity_bps).toBeLessThan(10000);
+    expect(customRes.lossReport.events.some((e) => e.code === "UNKNOWN_BLOCK_TYPE")).toBe(true);
+  });
 });
