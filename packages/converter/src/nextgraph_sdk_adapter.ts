@@ -139,13 +139,31 @@ const SPARQL_DANGEROUS_CODEPOINT_ESCAPES = new Set([
 ]);
 
 function hasDangerousSparqlUnicodeEscape(line: string): boolean {
-  const escRe = /\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))/g;
-  let match: RegExpExecArray | null;
-  while ((match = escRe.exec(line)) !== null) {
-    const hex = match[1] ?? match[2]!;
-    const cp = Number.parseInt(hex, 16);
-    if (SPARQL_DANGEROUS_CODEPOINT_ESCAPES.has(cp)) {
-      return true;
+  // Walk escapes sequentially so escaped literal backslashes (e.g. `\\u0022`) are skipped cleanly,
+  // while actual SPARQL 1.1 §19.2 `\uXXXX` / `\UXXXXXXXX` codepoint escapes are inspected.
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] !== "\\") continue;
+    const next = line[i + 1];
+    if (next === "\\") {
+      i += 1;
+      continue;
+    }
+    if (next === "u" && i + 5 < line.length) {
+      const hex = line.slice(i + 2, i + 6);
+      if (/^[0-9A-Fa-f]{4}$/.test(hex)) {
+        const cp = Number.parseInt(hex, 16);
+        if (SPARQL_DANGEROUS_CODEPOINT_ESCAPES.has(cp)) return true;
+        i += 5;
+        continue;
+      }
+    } else if (next === "U" && i + 9 < line.length) {
+      const hex = line.slice(i + 2, i + 10);
+      if (/^[0-9A-Fa-f]{8}$/.test(hex)) {
+        const cp = Number.parseInt(hex, 16);
+        if (SPARQL_DANGEROUS_CODEPOINT_ESCAPES.has(cp)) return true;
+        i += 9;
+        continue;
+      }
     }
   }
   return false;
@@ -215,50 +233,63 @@ export async function mountBridgeToNextGraphSession(
   const className = options.className ?? "data:container";
   const destination = options.destination ?? "store";
 
+  // Snapshot caller-owned bundle fields BEFORE any async SDK await so concurrent mutations
+  // cannot invalidate preflight verification between doc_create and sparql_update.
+  const frozenBundle: NextGraphBridgeBundle = {
+    ntriples: String(bundle.ntriples),
+    envelope: JSON.parse(JSON.stringify(bundle.envelope)),
+  };
+
+  if (frozenBundle.envelope.crdt.yjs_encoding_version !== 1) {
+    throw new Error(
+      `Refused mounting Yjs v${frozenBundle.envelope.crdt.yjs_encoding_version} state: NextGraph discrete_update expects Yjs v1 encoding.`,
+    );
+  }
+
   // 1. Pre-validate all RDF digests, counts, and strict SPARQL-safe N-Triples grammar first
   // so hostile SPARQL syntax / codepoint escapes are always rejected immediately.
-  parseAndValidateBridgeTriples(bundle);
+  parseAndValidateBridgeTriples(frozenBundle);
 
   // 2. Verify full CRDT -> interchange_manifest -> canonical RDF graph derivation BEFORE any SDK call.
   // This closes manifest/title tampering, strict base64 validation, and unrelated-RDF injection.
   try {
-    importNextGraphBridgeToInterchange(bundle);
+    importNextGraphBridgeToInterchange(frozenBundle);
   } catch (err) {
     throw new Error(
       `Refused mounting tampered bridge bundle: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 
-  const yjsBytes = new Uint8Array(Buffer.from(bundle.envelope.crdt.state_base64, "base64"));
+  const yjsBytes = new Uint8Array(Buffer.from(frozenBundle.envelope.crdt.state_base64, "base64"));
   if (yjsBytes.byteLength === 0 || yjsBytes.byteLength > DEFAULT_MAX_INPUT_BYTES) {
     throw new Error(
       `Refused invalid bridge Yjs payload size: ${yjsBytes.byteLength} bytes.`,
     );
   }
-  if (yjsBytes.byteLength !== bundle.envelope.crdt.byte_length) {
+  if (yjsBytes.byteLength !== frozenBundle.envelope.crdt.byte_length) {
     throw new Error(
-      `Refused tampered bridge bundle: expected Yjs byte_length ${bundle.envelope.crdt.byte_length}, got ${yjsBytes.byteLength}.`,
+      `Refused tampered bridge bundle: expected Yjs byte_length ${frozenBundle.envelope.crdt.byte_length}, got ${yjsBytes.byteLength}.`,
     );
   }
   const actualSha = sha256Hex(yjsBytes);
-  if (actualSha !== bundle.envelope.crdt.state_sha256) {
+  if (actualSha !== frozenBundle.envelope.crdt.state_sha256) {
     throw new Error(
-      `Refused mounting tampered bridge bundle: expected Yjs SHA-256 ${bundle.envelope.crdt.state_sha256}, got ${actualSha}.`,
+      `Refused mounting tampered bridge bundle: expected Yjs SHA-256 ${frozenBundle.envelope.crdt.state_sha256}, got ${actualSha}.`,
     );
   }
-  if (actualSha !== bundle.envelope.interchange_manifest.source_state_sha256) {
+  if (actualSha !== frozenBundle.envelope.interchange_manifest.source_state_sha256) {
     throw new Error(
-      `Refused mounting tampered bridge bundle: expected manifest source_state_sha256 ${bundle.envelope.interchange_manifest.source_state_sha256}, got ${actualSha}.`,
+      `Refused mounting tampered bridge bundle: expected manifest source_state_sha256 ${frozenBundle.envelope.interchange_manifest.source_state_sha256}, got ${actualSha}.`,
     );
   }
   const expectedDocIri = `urn:wcdoc:sha256:${actualSha}`;
-  if (bundle.envelope.document_iri !== expectedDocIri) {
+  if (frozenBundle.envelope.document_iri !== expectedDocIri) {
     throw new Error(
-      `Refused tampered bridge bundle: document_iri ${bundle.envelope.document_iri} does not match ${expectedDocIri}.`,
+      `Refused tampered bridge bundle: document_iri ${frozenBundle.envelope.document_iri} does not match ${expectedDocIri}.`,
     );
   }
 
-  const safeTitle = bundle.envelope.title.replace(BIDI_AND_ZW_RE, "");
+  const safeTitle = frozenBundle.envelope.title.replace(BIDI_AND_ZW_RE, "");
 
   const rawNuri = await sdk.doc_create(
     sessionId,
@@ -275,18 +306,18 @@ export async function mountBridgeToNextGraphSession(
     sessionId,
     docNuri,
     safeTitle,
-    options.about ?? `Imported from wc.doc.interchange.v0.1 (${bundle.envelope.document_id})`,
+    options.about ?? `Imported from wc.doc.interchange.v0.1 (${frozenBundle.envelope.document_id})`,
   );
 
-  const sparqlUpdate = buildSparqlInsertFromBridge(docNuri, bundle);
+  const sparqlUpdate = buildSparqlInsertFromBridge(docNuri, frozenBundle);
   await sdk.sparql_update(sessionId, sparqlUpdate, docNuri);
 
   return {
     docNuri,
     crdt,
     stateSha256: actualSha,
-    rdfSha256: bundle.envelope.rdf.sha256,
-    tripleCount: bundle.envelope.rdf.triple_count + 1,
+    rdfSha256: frozenBundle.envelope.rdf.sha256,
+    tripleCount: frozenBundle.envelope.rdf.triple_count + 1,
     sparqlUpdate,
   };
 }

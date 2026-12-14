@@ -414,7 +414,19 @@ describe("security defenses and Yjs resource guards", () => {
         id: "p-prose-heading",
         type: "paragraph",
         props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
-        content: [{ type: "text", text: "# Fake heading\n1. Fake list", styles: {} }],
+        content: [
+          { type: "text", text: "# Fake heading\n1. Fake list\nName | Count\n---|---", styles: {} },
+        ],
+        children: [],
+      },
+      {
+        id: "p-adj-code",
+        type: "paragraph",
+        props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
+        content: [
+          { type: "text", text: "a", styles: { code: true, textColor: "red" } },
+          { type: "text", text: "<script>alert(1)</script>", styles: { code: true, textColor: "blue" } },
+        ],
         children: [],
       },
     ]);
@@ -431,13 +443,17 @@ describe("security defenses and Yjs resource guards", () => {
     expect(res.lossReport.events.some((e) => e.code === "INLINE_CODE_NEWLINE_NORMALIZED")).toBe(
       true,
     );
-    // Prose "# Fake heading" must NOT become a Markdown heading node
+    // Prose "# Fake heading" & "Name | Count\n---|---" must NOT become heading/table nodes
     const headingNodes = (tree.children as Array<{ type: string }>).filter(
       (n) => n.type === "heading",
     );
     expect(headingNodes.length).toBe(1); // Only the real h-code-cr heading
+    const tableNodes = (tree.children as Array<{ type: string }>).filter(
+      (n) => n.type === "table",
+    );
+    expect(tableNodes.length).toBe(0);
 
-    // 2. P1 regression: compact Yjs V2 RLE bomb declaring 0x7fffffff structs MUST be rejected BEFORE V8 allocation
+    // 2. P1 regression: compact Yjs V2 RLE bombs (both 1st client & 2nd client) MUST be rejected BEFORE V8 allocation
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, 0); // feature flag
     for (let i = 0; i < 9; i++) {
@@ -448,6 +464,25 @@ describe("security defenses and Yjs resource guards", () => {
     const v2Bomb = encoding.toUint8Array(enc);
     try {
       loadBlockNoteFromYjs(v2Bomb, { yjsEncodingVersion: 2 });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as YjsLoadError).code).toBe("YJS_STRUCT_LIMIT_EXCEEDED");
+    }
+
+    // 2nd client group exceeding maxYjsStructs (1st client has 1 struct, 2nd client has 20 structs)
+    const encMulti = encoding.createEncoder();
+    encoding.writeVarUint(encMulti, 0);
+    for (let i = 0; i < 9; i++) {
+      encoding.writeVarUint8Array(encMulti, new Uint8Array([0]));
+    }
+    encoding.writeVarUint(encMulti, 2); // 2 clients
+    encoding.writeVarUint(encMulti, 1); // client 1: 1 GC struct
+    encoding.writeVarUint(encMulti, 0); // client 1 clock
+    encoding.writeVarUint(encMulti, 20); // client 2: 20 GC structs > limit 5
+    encoding.writeVarUint(encMulti, 0); // client 2 clock
+    const v2MultiBomb = encoding.toUint8Array(encMulti);
+    try {
+      loadBlockNoteFromYjs(v2MultiBomb, { yjsEncodingVersion: 2, maxYjsStructs: 5 });
       expect.unreachable();
     } catch (err) {
       expect((err as YjsLoadError).code).toBe("YJS_STRUCT_LIMIT_EXCEEDED");

@@ -73,12 +73,19 @@ function readFileBounded(path: string, maxBytes: number): Uint8Array {
   }
 }
 
-const RFC3339_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+const RFC3339_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 function validateExportedAt(raw: string | undefined): string | null {
   if (raw === undefined) return null;
-  if (!RFC3339_UTC_RE.test(raw) || Number.isNaN(Date.parse(raw))) {
-    console.error(`Invalid --exported-at timestamp (expected RFC 3339 UTC): ${JSON.stringify(raw)}`);
+  const ms = Date.parse(raw);
+  if (
+    !RFC3339_UTC_RE.test(raw) ||
+    Number.isNaN(ms) ||
+    new Date(ms).toISOString() !== `${raw.slice(0, -1)}.000Z`
+  ) {
+    console.error(
+      `Invalid --exported-at timestamp (expected YYYY-MM-DDTHH:MM:SSZ): ${JSON.stringify(raw)}`,
+    );
     process.exit(2);
   }
   return raw;

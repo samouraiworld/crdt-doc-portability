@@ -107,8 +107,8 @@ const MUTANTS = [
   {
     name: "sdk_canonical_rdf_derivation_bypass",
     relPath: "packages/converter/src/nextgraph_sdk_adapter.ts",
-    original: "importNextGraphBridgeToInterchange(bundle);",
-    mutated: "/* bypassed */ void bundle;",
+    original: "importNextGraphBridgeToInterchange(frozenBundle);",
+    mutated: "/* bypassed */ void frozenBundle;",
     targetTests: ["tests/nextgraph_sdk_adapter.test.ts"],
   },
 ];

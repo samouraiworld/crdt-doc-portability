@@ -96,8 +96,12 @@ function sanitizeProseText(
     .replace(/([`*_[\]()!~])/g, "\\$1");
 }
 
-/** Escape CommonMark/GFM block-starting markers at the actual start of a paragraph line. */
+/** Escape CommonMark/GFM block-starting markers & table delimiter rows at paragraph line start. */
 function escapeParagraphLineStart(line: string): string {
+  // Prevent a plain paragraph line like `---|---` or `:---|:---:` from forming a GFM table.
+  if (/^[ \t]*\|?[ \t]*:?-{1,}:?[ \t]*\|[ \t:|:-]*$/.test(line)) {
+    return line.replace(/^([ \t]*)([-:|])/, "$1\\$2");
+  }
   return line.replace(
     /^([ \t]*)(#{1,6}(?=[ \t]|$)|[-+=]+(?=[ \t]|$)|\||(\d{1,9})([.)])(?=[ \t]|$))/,
     (_m, lead: string, marker: string, digits?: string, delim?: string) => {
@@ -305,8 +309,16 @@ function renderInlineContent(
   if (!Array.isArray(content)) return "";
 
   const out: string[] = [];
+  let pendingCodeRun: string | null = null;
+  const flushPendingCode = (): void => {
+    if (pendingCodeRun !== null) {
+      out.push(formatInlineCodeSpan(pendingCodeRun));
+      pendingCodeRun = null;
+    }
+  };
   for (const item of content as readonly InlineNode[]) {
     if (item.type === "link" && typeof item.href === "string") {
+      flushPendingCode();
       const inner = renderInlineContent(item.content ?? [], blockId, sourceType, tracker);
       const safeHref = validateLinkUrl(item.href, blockId, sourceType, tracker);
       if (safeHref !== null) {
@@ -354,6 +366,7 @@ function renderInlineContent(
         // CommonMark §6.1: code spans are literal, AND line endings inside code spans must be
         // normalized to single spaces so an HTML block (e.g. `<script>` after `\n` or `\r`)
         // can never interrupt the paragraph and escape the code span as raw HTML.
+        // Coalesce adjacent inline code runs so backtick delimiters can never merge across runs.
         const stripped = stripBidiControls(item.text, blockId, sourceType, tracker);
         const cleanCode = stripped.replace(/\r\n?|\n/g, " ");
         if (cleanCode !== stripped) {
@@ -365,8 +378,9 @@ function renderInlineContent(
             "Line endings inside inline code span normalized to spaces to prevent raw HTML block injection.",
           );
         }
-        out.push(formatInlineCodeSpan(cleanCode));
+        pendingCodeRun = pendingCodeRun === null ? cleanCode : `${pendingCodeRun}${cleanCode}`;
       } else {
+        flushPendingCode();
         let rendered = sanitizeProseText(item.text, blockId, sourceType, tracker);
         if (styles["bold"] === true) rendered = `**${rendered}**`;
         if (styles["italic"] === true) rendered = `*${rendered}*`;
@@ -376,6 +390,7 @@ function renderInlineContent(
       continue;
     }
     if (item.type !== undefined) {
+      flushPendingCode();
       tracker.recordEvent(
         "degraded",
         "UNKNOWN_INLINE_TYPE",
@@ -388,6 +403,7 @@ function renderInlineContent(
       }
     }
   }
+  flushPendingCode();
   return out.join("");
 }
 

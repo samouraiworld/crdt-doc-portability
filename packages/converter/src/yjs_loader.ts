@@ -48,13 +48,12 @@ export function getHeadlessBlockNoteEditor(): BlockNoteEditor {
 }
 
 /**
- * Pre-validate a Yjs V2 update header before `Y.applyUpdateV2` runs so a compact RLE bomb
- * cannot trigger an uncatchable V8 OOM in `new Array(numberOfStructs)`.
+ * Pre-validate a Yjs V2 update across ALL client groups before `Y.applyUpdateV2` runs so a
+ * compact RLE bomb on any client cannot trigger an uncatchable V8 OOM in `new Array(numberOfStructs)`.
  */
 function precheckYjsV2StructBudget(updateBytes: Uint8Array, maxYjsStructs: number): void {
-  let dec: decoding.Decoder;
   try {
-    dec = decoding.createDecoder(updateBytes);
+    const dec = decoding.createDecoder(updateBytes);
     decoding.readVarUint(dec); // feature flag
     // Skip the 9 column buffers of UpdateDecoderV2
     for (let col = 0; col < 9; col++) {
@@ -76,6 +75,37 @@ function precheckYjsV2StructBudget(updateBytes: Uint8Array, maxYjsStructs: numbe
         );
       }
     }
+
+    // Stream ALL client groups via Yjs's LazyStructReader (no `new Array(numberOfStructs)` allocation)
+    // and abort immediately if total structs across all clients exceed maxYjsStructs.
+    class BoundedUpdateDecoderV2 extends Y.UpdateDecoderV2 {
+      private seenStructs = 0;
+      private seenClients = 0;
+
+      override readClient(): number {
+        this.seenClients += 1;
+        if (this.seenClients > maxYjsStructs) {
+          throw new YjsLoadError(
+            "YJS_STRUCT_LIMIT_EXCEEDED",
+            `Yjs V2 update exceeded client bound of ${maxYjsStructs}.`,
+          );
+        }
+        return super.readClient();
+      }
+
+      override readInfo(): number {
+        this.seenStructs += 1;
+        if (this.seenStructs > maxYjsStructs) {
+          throw new YjsLoadError(
+            "YJS_STRUCT_LIMIT_EXCEEDED",
+            `Yjs V2 update exceeded aggregate struct bound of ${maxYjsStructs}.`,
+          );
+        }
+        return super.readInfo();
+      }
+    }
+
+    Y.parseUpdateMetaV2(updateBytes, BoundedUpdateDecoderV2);
   } catch (err) {
     if (err instanceof YjsLoadError) throw err;
     throw new YjsLoadError(

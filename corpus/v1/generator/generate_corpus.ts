@@ -401,7 +401,12 @@ function main(): void {
       documentId: scenario.documentId,
       title: scenario.title,
       exportedAtUtc: null,
-      ...(scenario.comments ? { comments: scenario.comments } : {}),
+      ...(scenario.comments
+        ? {
+            comments: scenario.comments,
+            pseudonymSalt: "wc-corpus-v1-deterministic-fixture-salt",
+          }
+        : {}),
       ...(scenario.attachmentResolver ? { attachmentResolver: scenario.attachmentResolver } : {}),
     });
 

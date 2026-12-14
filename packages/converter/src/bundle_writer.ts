@@ -55,7 +55,9 @@ function readRegularNoFollowBounded(filePath: string, maxBytes: number, label: s
     throw new Error(`${label} is not a regular non-symlink file.`);
   }
   const flags =
-    fsConstants.O_RDONLY | (typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0);
+    fsConstants.O_RDONLY |
+    (typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0) |
+    (typeof fsConstants.O_NONBLOCK === "number" ? fsConstants.O_NONBLOCK : 0);
   const fd = openSync(filePath, flags);
   try {
     const st = fstatSync(fd);
