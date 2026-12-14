@@ -198,6 +198,20 @@ export function convertYjsToInterchange(
   const commentsJson = stableJson(comments);
   const lossJson = stableJson(lossReport);
 
+  const exportedAtUtc = options.exportedAtUtc ?? null;
+  if (exportedAtUtc !== null) {
+    const ms = Date.parse(exportedAtUtc);
+    if (
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(exportedAtUtc) ||
+      Number.isNaN(ms) ||
+      new Date(ms).toISOString() !== `${exportedAtUtc.slice(0, -1)}.000Z`
+    ) {
+      throw new Error(
+        `Invalid exportedAtUtc timestamp (expected YYYY-MM-DDTHH:MM:SSZ): ${JSON.stringify(exportedAtUtc)}`,
+      );
+    }
+  }
+
   const manifest: InterchangeManifest = {
     schema: "wc.doc.interchange.v0.1",
     source_editor: "blocknote",
@@ -208,7 +222,7 @@ export function convertYjsToInterchange(
     source_state_sha256: createHash("sha256").update(updateBytes).digest("hex"),
     document_id: options.documentId,
     title: options.title,
-    exported_at_utc: options.exportedAtUtc ?? null,
+    exported_at_utc: exportedAtUtc,
     files: {
       "document.md": sha256OfString(emitted.markdown),
       "anchors.json": sha256OfString(anchorsJson),

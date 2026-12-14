@@ -79,8 +79,8 @@ const MUTANTS = [
   {
     name: "yjs_v2_precheck_bomb_bypass",
     relPath: "packages/converter/src/yjs_loader.ts",
-    original: "if (firstStructs > maxYjsStructs) {",
-    mutated: "if (false && firstStructs > maxYjsStructs) {",
+    original: "Y.parseUpdateMetaV2(updateBytes, BoundedUpdateDecoderV2);",
+    mutated: "/* bypassed */ void BoundedUpdateDecoderV2;",
     targetTests: ["tests/security.test.ts"],
   },
   {

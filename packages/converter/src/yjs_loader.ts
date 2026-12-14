@@ -47,6 +47,63 @@ export function getHeadlessBlockNoteEditor(): BlockNoteEditor {
   return cachedEditor;
 }
 
+function precheckYjsV1StructBudget(updateBytes: Uint8Array, maxYjsStructs: number): void {
+  try {
+    const dec = decoding.createDecoder(updateBytes);
+    const numOfStateUpdates = decoding.readVarUint(dec);
+    if (numOfStateUpdates > maxYjsStructs) {
+      throw new YjsLoadError(
+        "YJS_STRUCT_LIMIT_EXCEEDED",
+        `Yjs V1 header declares ${numOfStateUpdates} client updates, exceeding bound of ${maxYjsStructs}.`,
+      );
+    }
+    if (numOfStateUpdates > 0) {
+      const firstStructs = decoding.readVarUint(dec);
+      if (firstStructs > maxYjsStructs) {
+        throw new YjsLoadError(
+          "YJS_STRUCT_LIMIT_EXCEEDED",
+          `Yjs V1 header declares ${firstStructs} structs for first client, exceeding bound of ${maxYjsStructs}.`,
+        );
+      }
+    }
+
+    class BoundedUpdateDecoderV1 extends Y.UpdateDecoderV1 {
+      private seenStructs = 0;
+      private seenClients = 0;
+
+      override readClient(): number {
+        this.seenClients += 1;
+        if (this.seenClients > maxYjsStructs) {
+          throw new YjsLoadError(
+            "YJS_STRUCT_LIMIT_EXCEEDED",
+            `Yjs V1 update exceeded client bound of ${maxYjsStructs}.`,
+          );
+        }
+        return super.readClient();
+      }
+
+      override readInfo(): number {
+        this.seenStructs += 1;
+        if (this.seenStructs > maxYjsStructs) {
+          throw new YjsLoadError(
+            "YJS_STRUCT_LIMIT_EXCEEDED",
+            `Yjs V1 update exceeded aggregate struct bound of ${maxYjsStructs}.`,
+          );
+        }
+        return super.readInfo();
+      }
+    }
+
+    Y.parseUpdateMetaV2(updateBytes, BoundedUpdateDecoderV1);
+  } catch (err) {
+    if (err instanceof YjsLoadError) throw err;
+    throw new YjsLoadError(
+      "INVALID_YJS_UPDATE",
+      `Malformed Yjs v1 update header: ${String(err)}`,
+    );
+  }
+}
+
 /**
  * Pre-validate a Yjs V2 update across ALL client groups before `Y.applyUpdateV2` runs so a
  * compact RLE bomb on any client cannot trigger an uncatchable V8 OOM in `new Array(numberOfStructs)`.
@@ -139,6 +196,8 @@ export function loadBlockNoteFromYjs(
 
   if (encodingVersion === 2) {
     precheckYjsV2StructBudget(updateBytes, maxYjsStructs);
+  } else {
+    precheckYjsV1StructBudget(updateBytes, maxYjsStructs);
   }
 
   const ydoc = new Y.Doc();

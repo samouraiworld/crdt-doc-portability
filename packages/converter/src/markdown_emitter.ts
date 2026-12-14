@@ -98,8 +98,8 @@ function sanitizeProseText(
 
 /** Escape CommonMark/GFM block-starting markers & table delimiter rows at paragraph line start. */
 function escapeParagraphLineStart(line: string): string {
-  // Prevent a plain paragraph line like `---|---` or `:---|:---:` from forming a GFM table.
-  if (/^[ \t]*\|?[ \t]*:?-{1,}:?[ \t]*\|[ \t:|:-]*$/.test(line)) {
+  // Prevent a plain paragraph line like `---|---` or `:---:` from forming a GFM table.
+  if (/^[ \t]*\|?[ \t]*:?-{1,}:?[ \t]*(?:\|[ \t:|:-]*)?$/.test(line)) {
     return line.replace(/^([ \t]*)([-:|])/, "$1\\$2");
   }
   return line.replace(
@@ -404,7 +404,16 @@ function renderInlineContent(
     }
   }
   flushPendingCode();
-  return out.join("");
+  // Never allow touching backticks across adjacent tokens (e.g. code span + rejected link code label).
+  let joined = "";
+  for (const part of out) {
+    if (joined.endsWith("`") && part.startsWith("`")) {
+      joined += ` ${part}`;
+    } else {
+      joined += part;
+    }
+  }
+  return joined;
 }
 
 function checkBlockStyleProps(block: RawBlockNode, tracker: LossTracker): void {

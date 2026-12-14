@@ -233,6 +233,17 @@ export async function mountBridgeToNextGraphSession(
   const className = options.className ?? "data:container";
   const destination = options.destination ?? "store";
 
+  // Bound raw input sizes BEFORE cloning the caller-owned envelope to prevent OOM allocation.
+  const maxBase64Chars = Math.ceil(DEFAULT_MAX_INPUT_BYTES / 3) * 4;
+  if (
+    typeof bundle.ntriples !== "string" ||
+    bundle.ntriples.length > DEFAULT_MAX_INPUT_BYTES ||
+    typeof bundle.envelope?.crdt?.state_base64 !== "string" ||
+    bundle.envelope.crdt.state_base64.length > maxBase64Chars
+  ) {
+    throw new Error("Refused oversized bridge bundle before NextGraph SDK snapshot.");
+  }
+
   // Snapshot caller-owned bundle fields BEFORE any async SDK await so concurrent mutations
   // cannot invalidate preflight verification between doc_create and sparql_update.
   const frozenBundle: NextGraphBridgeBundle = {
